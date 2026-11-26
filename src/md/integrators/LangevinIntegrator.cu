@@ -25,6 +25,7 @@ namespace {
         }
     };
 
+    template <md::StateMode mode>
     __global__ void baoab_step_one(
         md::DeviceVec3 pos,
         md::DeviceVec3 vel,
@@ -44,15 +45,23 @@ namespace {
         }
 
         auto cs = random_states[idx];
-        const auto m = mass[idx];
-        const auto mi = mass_inv[idx];
-        const float mass_sq_inv = rsqrtf(m);
-        const float c3 = sqrtf(boltzmann_constant * md::c_target_temperature * (1.0f - c1 * c1));
+
+        float coeff = dt_half_conv;
+        float c3 = sqrtf(boltzmann_constant * md::c_target_temperature * (1.0f - c1 * c1));
+
+        if constexpr (mode != md::StateMode::LJ) {
+            const auto m = mass[idx];
+            const auto mi = mass_inv[idx];
+            const float mass_sq_inv = rsqrtf(m);
+            
+            coeff *= mi;
+            c3 *= mass_sq_inv;
+        }
 
         // 速度の更新1
-        auto vx = vel.x[idx] + force.x[idx] * mi * dt_half_conv;
-        auto vy = vel.y[idx] + force.y[idx] * mi * dt_half_conv;
-        auto vz = vel.z[idx] + force.z[idx] * mi * dt_half_conv;
+        auto vx = vel.x[idx] + force.x[idx] * coeff;
+        auto vy = vel.y[idx] + force.y[idx] * coeff;
+        auto vz = vel.z[idx] + force.z[idx] * coeff;
 
         // 位置の更新1
         pos.x[idx] += vx * dt_half;
@@ -65,9 +74,9 @@ namespace {
         float rz = curand_normal(&cs);
 
         // 速度の更新2
-        vx = c1 * vx + c3 * mass_sq_inv * rx;
-        vy = c1 * vy + c3 * mass_sq_inv * ry;
-        vz = c1 * vz + c3 * mass_sq_inv * rz;
+        vx = c1 * vx + c3 * rx;
+        vy = c1 * vy + c3 * ry;
+        vz = c1 * vz + c3 * rz;
     
         vel.x[idx] = vx;
         vel.y[idx] = vy;
@@ -81,6 +90,7 @@ namespace {
         random_states[idx] = cs;
     }
 
+    template <md::StateMode mode>
     __global__ void baoab_step_two(
         md::DeviceVec3 vel,
         md::DeviceVec3 force, 
@@ -91,18 +101,21 @@ namespace {
         const int idx = blockIdx.x * blockDim.x + threadIdx.x;
         if (idx >= atom_count) return;
 
-        float mi = mass_inv[idx];
-        const auto mi_dt_half_conv = mi * dt_half_conv;
+        float coeff = dt_half_conv;
+        if constexpr (mode != md::StateMode::LJ) {
+            coeff *= mass_inv[idx];
+        }
 
         // 速度の更新3
-        vel.x[idx] += force.x[idx] * mi_dt_half_conv;
-        vel.y[idx] += force.y[idx] * mi_dt_half_conv;
-        vel.z[idx] += force.z[idx] * mi_dt_half_conv; 
+        vel.x[idx] += force.x[idx] * coeff;
+        vel.y[idx] += force.y[idx] * coeff;
+        vel.z[idx] += force.z[idx] * coeff; 
     }
 }
 
 namespace md::integrators {
-    LangevinIntegrator::LangevinIntegrator(
+    template <StateMode mode>
+    LangevinIntegrator<mode>::LangevinIntegrator(
         float gamma, unsigned long long seed, TemperatureScheduler* scheduler)
         : gamma_(gamma), seed_(seed), scheduler_(scheduler) {
         if (!std::isfinite(gamma_) || gamma_ < 0.0f) {
@@ -113,11 +126,13 @@ namespace md::integrators {
         }
     }
 
-    void LangevinIntegrator::init(const State* state, SimState& simstate) {
+    template <StateMode mode>
+    void LangevinIntegrator<mode>::init(const State* state, SimState& simstate) {
         init(state, simstate, seed_);
     }
 
-    void LangevinIntegrator::init(
+    template <StateMode mode>
+    void LangevinIntegrator<mode>::init(
         const State* state, 
         SimState& simstate, 
         unsigned long long seed
@@ -136,7 +151,8 @@ namespace md::integrators {
         );
     }
 
-    void LangevinIntegrator::integrateStepOne(State* state, SimState& simstate) {
+    template <StateMode mode>
+    void LangevinIntegrator<mode>::integrateStepOne(State* state, SimState& simstate) {
         // c3の計算
         scheduler_->get_temperature(state, simstate);
 
@@ -145,7 +161,7 @@ namespace md::integrators {
 
         // 更新
         const int num_blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
-        baoab_step_one<<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
+        baoab_step_one<mode><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
             state->pos, 
             state->vel, 
             state->force, 
@@ -160,11 +176,12 @@ namespace md::integrators {
         );
     }
 
-    void LangevinIntegrator::integrateStepTwo(State* state, SimState& simstate) {
+    template <StateMode mode>
+    void LangevinIntegrator<mode>::integrateStepTwo(State* state, SimState& simstate) {
         const float half_dt_conv = 0.5f * simstate.dt * conversion_factor;
 
         const int blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
-        baoab_step_two<<<blocks, NUM_THREADS, 0, simstate.stream>>>(
+        baoab_step_two<mode><<<blocks, NUM_THREADS, 0, simstate.stream>>>(
             state->vel, 
             state->force, 
             state->mass_inv, 
@@ -172,4 +189,7 @@ namespace md::integrators {
             half_dt_conv
         );
     }
+
+    template class LangevinIntegrator<StateMode::LJ>;
+    template class LangevinIntegrator<StateMode::NORMAL>;
 }

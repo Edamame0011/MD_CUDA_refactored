@@ -8,6 +8,7 @@ namespace md {
     class Thermostat;
 
     namespace integrators {
+        template <StateMode mode>
         class ConstantVolume : public Integrator {
             public: 
                 ConstantVolume(Thermostat* thermostat_) : thermostat(thermostat_) {}

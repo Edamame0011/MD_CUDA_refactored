@@ -15,11 +15,9 @@
 #include <md/core/constant.h>
 #include <md/core/Simulator.hpp>
 #include <md/integrators/ConstantVolume.hpp>
-#include <md/integrators/ConstantVolumeLJ.hpp>
 #include <md/interactions/LJPotential.hpp>
 #include <md/interactions/NNP.hpp>
 #include <md/integrators/LangevinIntegrator.cuh>
-#include <md/integrators/LangevinIntegratorLJ.cuh>
 #include <md/observers/LinearEnergiesObserver.hpp>
 #include <md/observers/LogEnergiesObserver.hpp>
 #include <md/observers/LinearTrajectoryObserver.hpp>
@@ -33,11 +31,7 @@
 #include <md/energy_minimizers/FireMinimizer.hpp>
 #include <md/observers/TrajectoryExporter.hpp>
 #include <md/neighbour/CellList.hpp>
-#include <md/neighbour/CellListNoGraph.hpp>
 #include <md/neighbour/NeighbourList.hpp>
-#include <md/neighbour/NativeNeighbourList.hpp>
-#include <md/neighbour/CellListNeighbourList.hpp>
-#include <md/neighbour/CellListNeighbourListNoGraph.hpp>
 
 #include <cmath>
 #include <fstream>
@@ -359,9 +353,9 @@ void SimulationRunner::build_ensemble(const json& e_setting) {
     if (ensemble == "NVE") {
         this->thermostat = std::make_unique<md::thermostats::NoThermostat>();
         if (unit_type == "lj") {
-            this->integrator = std::make_unique<md::integrators::ConstantVolumeLJ>(this->thermostat.get());
+            this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::LJ>>(this->thermostat.get());
         } else {
-            this->integrator = std::make_unique<md::integrators::ConstantVolume>(this->thermostat.get());
+            this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::NORMAL>>(this->thermostat.get());
         }
 
     } else if (ensemble == "NVT") {
@@ -387,9 +381,9 @@ void SimulationRunner::build_ensemble(const json& e_setting) {
             nhc->init(state.get(), *simstate);
             this->thermostat = std::move(nhc);
             if (unit_type == "lj") {
-                this->integrator = std::make_unique<md::integrators::ConstantVolumeLJ>(this->thermostat.get());
+                this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::LJ>>(this->thermostat.get());
             } else {
-                this->integrator = std::make_unique<md::integrators::ConstantVolume>(this->thermostat.get());
+                this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::NORMAL>>(this->thermostat.get());
             }
         } 
         else if (thermo_type == "Bussi") {
@@ -399,9 +393,9 @@ void SimulationRunner::build_ensemble(const json& e_setting) {
             bussi->init(state.get(), *simstate, seed);
             this->thermostat = std::move(bussi);
             if (unit_type == "lj") {
-                this->integrator = std::make_unique<md::integrators::ConstantVolumeLJ>(this->thermostat.get());
+                this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::LJ>>(this->thermostat.get());
             } else {
-                this->integrator = std::make_unique<md::integrators::ConstantVolume>(this->thermostat.get());
+                this->integrator = std::make_unique<md::integrators::ConstantVolume<md::StateMode::NORMAL>>(this->thermostat.get());
             }
         } 
         else if (thermo_type == "Langevin") {
@@ -409,11 +403,11 @@ void SimulationRunner::build_ensemble(const json& e_setting) {
             unsigned long long seed = e_setting.value("seed", 12345ULL);
 
             if (unit_type == "lj") {
-                auto langevin = std::make_unique<md::integrators::LangevinIntegratorLJ>(gamma, seed, this->scheduler.get());
+                auto langevin = std::make_unique<md::integrators::LangevinIntegrator<md::StateMode::LJ>>(gamma, seed, this->scheduler.get());
                 langevin->init(state.get(), *simstate, seed);
                 this->integrator = std::move(langevin);
             } else {
-                auto langevin = std::make_unique<md::integrators::LangevinIntegrator>(gamma, seed, this->scheduler.get());
+                auto langevin = std::make_unique<md::integrators::LangevinIntegrator<md::StateMode::NORMAL>>(gamma, seed, this->scheduler.get());
                 langevin->init(state.get(), *simstate, seed);
                 this->integrator = std::move(langevin);
             }
@@ -446,23 +440,32 @@ void SimulationRunner::build_interaction(const json& i_setting) {
 
         if (use_graphs > 0) {
             // cell listの初期化
-            this->cl = std::make_unique<CellList>(M, state.get(), *cell);
+            this->cl = std::make_unique<md::neighbour::CellListImpl<true>>(M, state.get(), *cell);
 
             // neighbour listの初期化
-            this->nl = std::make_unique<md::neighbour::CellListNeighbourList>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin, *cl);
+            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<true, true>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            nl_cll->init_cell_list(this->cl.get());
+            this->nl = std::move(nl_cll);
             nl->generate(state.get(), *simstate, *cell);
 
         } else {
             // グラフを使わない場合
-            this->cl = std::make_unique<CellListNoGraph>(M, state.get(), *cell);
+            this->cl = std::make_unique<md::neighbour::CellListImpl<false>>(M, state.get(), *cell);
 
-            this->nl = std::make_unique<md::neighbour::CellListNeighbourListNoGraph>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin, cl.get());
+            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<false, true>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            nl_cll->init_cell_list(this->cl.get());
+            this->nl = std::move(nl_cll);
             nl->generate(state.get(), *simstate, *cell);
         }
     } else {
         // neighbour listの初期化
-        this->nl = std::make_unique<md::neighbour::NativeNeighbourList>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
-        nl->generate(state.get(), *simstate, *cell);
+        if (use_graphs > 0) {
+            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<true, false>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            nl->generate(state.get(), *simstate, *cell);
+        } else {
+            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<false, false>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            nl->generate(state.get(), *simstate, *cell);
+        }
     }
 
     // potantialの初期化

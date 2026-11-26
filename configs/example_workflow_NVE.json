@@ -1,13 +1,13 @@
 {
     "meta": {
-        "name": "test_multi_step", 
+        "name": "test_cell_list_no_graph", 
         "unit": "lj", 
         "seed": 12345
     }, 
     "common_settings": {
         "atoms": {
             "mode": "generate_binary_lj", 
-            "n_atoms": 60000, 
+            "n_atoms": 1000, 
             "density": 1.2, 
             "ratio": [0.8, 0.2], 
             "symbol": ["X", "Y"]
@@ -17,8 +17,7 @@
         }, 
         "interactions": {
             "cell_list": true, 
-            "sort": true, 
-            "use_graph": 100, 
+            "use_graph": 0, 
             "neighbour_list": {
                 "cutoff": [1.5, 2.0, 2.0, 1.5], 
                 "margin": 0.7, 

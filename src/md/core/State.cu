@@ -10,39 +10,9 @@ using DeviceVec3 = md::DeviceVec3;
 using DeviceInt3 = md::DeviceInt3;
 
 namespace {
+    template <md::StateMode mode, bool use_graph>
     __global__ void reorder_kernel(
-        const int* __restrict__ perm, 
-        const DeviceVec3 pos, 
-        const DeviceVec3 vel, 
-        const DeviceInt3 image,
-        const int* __restrict__ species, 
-        const int* __restrict__ particle_id, 
-        DeviceVec3 pos_buffer, 
-        DeviceVec3 vel_buffer, 
-        DeviceInt3 image_buffer,
-        int* __restrict__ species_buffer, 
-        int* __restrict__ particle_id_buffer, 
-        const int num_atoms
-    ) {
-        int idx = threadIdx.x + blockDim.x * blockIdx.x;
-        if (idx >= num_atoms) return;
-
-        auto old_idx = perm[idx];
-
-        pos_buffer.x[idx] = pos.x[old_idx];
-        pos_buffer.y[idx] = pos.y[old_idx];
-        pos_buffer.z[idx] = pos.z[old_idx];
-        vel_buffer.x[idx] = vel.x[old_idx];
-        vel_buffer.y[idx] = vel.y[old_idx];
-        vel_buffer.z[idx] = vel.z[old_idx];
-        image_buffer.x[idx] = image.x[old_idx];
-        image_buffer.y[idx] = image.y[old_idx];
-        image_buffer.z[idx] = image.z[old_idx];
-        species_buffer[idx] = species[old_idx];
-        particle_id_buffer[idx] = particle_id[old_idx];
-    }
-
-    __global__ void reorder_normal_kernel(
+        const bool* __restrict__ flag, 
         const int* __restrict__ perm, 
         const DeviceVec3 pos, 
         const DeviceVec3 vel, 
@@ -62,6 +32,10 @@ namespace {
         int* __restrict__ atomic_number_buffer, 
         const int num_atoms
     ) {
+        if constexpr (use_graph) {
+            if (!*flag) return;
+        }
+
         int idx = threadIdx.x + blockDim.x * blockIdx.x;
         if (idx >= num_atoms) return;
 
@@ -76,11 +50,59 @@ namespace {
         image_buffer.x[idx] = image.x[old_idx];
         image_buffer.y[idx] = image.y[old_idx];
         image_buffer.z[idx] = image.z[old_idx];
-        mass_buffer[idx] = mass[old_idx];
-        mass_inv_buffer[idx] = mass_inv[old_idx];
-        atomic_number_buffer[idx] = atomic_number[old_idx];
         species_buffer[idx] = species[old_idx];
         particle_id_buffer[idx] = particle_id[old_idx];
+
+        if constexpr (mode == md::StateMode::NORMAL) {
+            mass_buffer[idx] = mass[old_idx];
+            mass_inv_buffer[idx] = mass_inv[old_idx];
+            atomic_number_buffer[idx] = atomic_number[old_idx];
+        }
+    }
+
+    template <md::StateMode mode>
+    __global__ void overrite_kernel(
+        const bool* flag, 
+        DeviceVec3 pos, 
+        DeviceVec3 vel, 
+        DeviceInt3 image,
+        float* __restrict__ mass, 
+        float* __restrict__ mass_inv, 
+        int* __restrict__ species, 
+        int* __restrict__ particle_id, 
+        int* __restrict__ atomic_number, 
+        const DeviceVec3 pos_buffer, 
+        const DeviceVec3 vel_buffer, 
+        const DeviceInt3 image_buffer,
+        const float* __restrict__ mass_buffer, 
+        const float* __restrict__ mass_inv_buffer, 
+        const int* __restrict__ species_buffer, 
+        const int* __restrict__ particle_id_buffer, 
+        const int* __restrict__ atomic_number_buffer, 
+        const int num_atoms
+    ) {
+        if (!*flag) return;
+
+        int idx = threadIdx.x + blockDim.x * blockIdx.x;
+        if (idx >= num_atoms) return;
+
+        pos.x[idx] = pos_buffer.x[idx];
+        pos.y[idx] = pos_buffer.y[idx];
+        pos.z[idx] = pos_buffer.z[idx];
+        vel.x[idx] = vel_buffer.x[idx];
+        vel.y[idx] = vel_buffer.y[idx];
+        vel.z[idx] = vel_buffer.z[idx];
+        image.x[idx] = image_buffer.x[idx];
+        image.y[idx] = image_buffer.y[idx];
+        image.z[idx] = image_buffer.z[idx];
+        species[idx] = species_buffer[idx];
+        particle_id[idx] = particle_id_buffer[idx];
+
+        if constexpr (mode == md::StateMode::NORMAL) {
+            mass[idx] = mass_buffer[idx];
+            mass_inv[idx] = mass_inv_buffer[idx];
+            atomic_number[idx] = atomic_number_buffer[idx];
+        }
     }
 }
 
@@ -193,58 +215,13 @@ namespace md {
         thrust::fill(thrust::device, mass_inv, mass_inv + n_atoms, 1.0f);
     }
 
-    void State::copy_vel(const float *h_vel_x, const float *h_vel_y, const float *h_vel_z) {
-        cudaMemcpy(this->vel.x, h_vel_x, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
-        cudaMemcpy(this->vel.y, h_vel_y, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
-        cudaMemcpy(this->vel.z, h_vel_z, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
-    }
-
-    void State::swap_buffer() {
-        std::swap(pos, pos_buffer);
-        std::swap(vel, vel_buffer);
-        std::swap(species, species_buffer);
-        std::swap(particle_id, particle_id_buffer);
-        std::swap(image, image_buffer);
-    }
-
-    void State::reorder(const int* perm, cudaStream_t stream) {
-        const int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
-
-        reorder_kernel<<<num_blocks, NUM_THREADS, 0, stream>>>(
-            perm, 
-            this->pos, 
-            this->vel, 
-            this->image, 
-            this->species, 
-            this->particle_id, 
-            this->pos_buffer, 
-            this->vel_buffer, 
-            this->image_buffer, 
-            this->species_buffer, 
-            this->particle_id_buffer, 
-            this->n_atoms
-        );
-    }
-
-    StateNormal::StateNormal(int N, int n_species_) : State(N, n_species_) {
-        cudaMalloc(&mass_buffer, N * sizeof(float));
-        cudaMalloc(&mass_inv_buffer, N * sizeof(float));
-        cudaMalloc(&atomic_number_buffer, N * sizeof(int));
-    }
-
-    StateNormal::~StateNormal() {
-        cudaFree(mass_buffer);
-        cudaFree(mass_inv_buffer);
-        cudaFree(atomic_number_buffer);
-    }
-
-    void StateNormal::init_normal(
+    void State::init(
         const float *h_pos_x, const float *h_pos_y, const float *h_pos_z, 
         const float *h_vel_x, const float *h_vel_y, const float *h_vel_z, 
         const float *h_force_x, const float *h_force_y, const float *h_force_z, 
         const int *h_species, const float *h_mass, const int* h_atomic_number
     ) {
-        State::init(
+        this->init(
             h_pos_x, h_pos_y, h_pos_z, 
             h_vel_x, h_vel_y, h_vel_z, 
             h_force_x, h_force_y, h_force_z, 
@@ -265,17 +242,91 @@ namespace md {
         );
     }
 
-    void StateNormal::swap_buffer() {
-        State::swap_buffer();
-        std::swap(mass, mass_buffer);
-        std::swap(mass_inv, mass_inv_buffer);
-        std::swap(atomic_number, atomic_number_buffer);
+    void State::copy_vel(const float *h_vel_x, const float *h_vel_y, const float *h_vel_z) {
+        cudaMemcpy(this->vel.x, h_vel_x, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(this->vel.y, h_vel_y, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(this->vel.z, h_vel_z, n_atoms * sizeof(float), cudaMemcpyHostToDevice);
     }
 
-    void StateNormal::reorder(const int* perm, cudaStream_t stream) {
+    void State::swap_buffer() {
+        std::swap(pos, pos_buffer);
+        std::swap(vel, vel_buffer);
+        std::swap(species, species_buffer);
+        std::swap(particle_id, particle_id_buffer);
+        std::swap(image, image_buffer);
+    }
+
+    template <StateMode mode>
+    StateImpl<mode>::StateImpl(int N, int n_species_) : State(N, n_species_) {
+        if constexpr (mode == StateMode::NORMAL) {
+            cudaMalloc(&mass_buffer, N * sizeof(float));
+            cudaMalloc(&mass_inv_buffer, N * sizeof(float));
+            cudaMalloc(&atomic_number_buffer, N * sizeof(int));
+        }
+    }
+
+    template <StateMode mode>
+    StateImpl<mode>::~StateImpl() {
+        if constexpr (mode == StateMode::NORMAL) {
+            cudaFree(mass_buffer);
+            cudaFree(mass_inv_buffer);
+            cudaFree(atomic_number_buffer);
+        }
+    }
+
+    template <StateMode mode>
+    void StateImpl<mode>::swap_buffer() {
+        State::swap_buffer();
+
+        if constexpr (mode == StateMode::NORMAL) {
+            std::swap(mass, mass_buffer);
+            std::swap(mass_inv, mass_inv_buffer);
+            std::swap(atomic_number, atomic_number_buffer);
+        }
+    }
+
+    template <StateMode mode>
+    void StateImpl<mode>::reorder(const int* perm, cudaStream_t stream, const bool use_graph, const bool *flag) {
+        if (use_graph) {
+            reorder_impl<true>(perm, stream, flag);
+        } else {
+            reorder_impl<false>(perm, stream, flag);
+        }
+    }
+
+    template <StateMode mode>
+    void StateImpl<mode>::overwrite_buufer(bool *flag, cudaStream_t stream) {
         const int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
 
-        reorder_normal_kernel<<<num_blocks, NUM_THREADS, 0, stream>>>(
+        overrite_kernel<mode><<<num_blocks, NUM_THREADS, 0, stream>>>(
+            flag, 
+            this->pos, 
+            this->vel, 
+            this->image, 
+            this->mass, 
+            this->mass_inv, 
+            this->species, 
+            this->particle_id, 
+            this->atomic_number, 
+            this->pos_buffer, 
+            this->vel_buffer, 
+            this->image_buffer, 
+            this->mass_buffer, 
+            this->mass_inv_buffer, 
+            this->species_buffer, 
+            this->particle_id_buffer, 
+            this->atomic_number_buffer, 
+            this->n_atoms
+        );
+    }
+
+    template <StateMode mode>
+    template <bool use_graph>
+    void StateImpl<mode>::reorder_impl(const int* perm, cudaStream_t stream, const bool *flag) {
+        const int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
+
+        reorder_kernel<mode, use_graph><<<num_blocks, NUM_THREADS, 0, stream>>>(
+            flag, 
             perm, 
             this->pos, 
             this->vel, 
@@ -304,4 +355,7 @@ namespace md {
     SimState::~SimState() {
         cudaStreamDestroy(stream);
     }
+
+    template class StateImpl<StateMode::LJ>;
+    template class StateImpl<StateMode::NORMAL>;
 }

@@ -43,7 +43,7 @@
                     "temperature": 2.0, 
                     "scheduler": "constant"
                 }, 
-                "log_step": 1000
+                "log_step": 100
             }, 
             "observer": {
                 "type": "log", 

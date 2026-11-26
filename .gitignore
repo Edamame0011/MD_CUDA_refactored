@@ -2,3 +2,7 @@
 __pycache__/
 build/
 test/
+backup/
+models/
+data/
+error.txt

@@ -3,6 +3,7 @@
 namespace md {
     class State;
     class SimState;
+    enum class StateMode;
 
     class Integrator {
         public:

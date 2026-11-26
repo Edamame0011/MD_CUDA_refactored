@@ -129,7 +129,7 @@ namespace md::utils {
         std::fill(species.begin() + num_a, species.end(), 1);
         std::shuffle(species.begin(), species.end(), mt);
 
-        auto state = std::make_unique<md::State>(n_atoms, 2);
+        auto state = std::make_unique<md::StateImpl<md::StateMode::LJ>>(n_atoms, 2);
 
         // GPUに転送
         state->init(
@@ -207,7 +207,7 @@ namespace md::utils {
         std::getline(file, line);
         int N = std::stoi(line);
     
-        auto state = std::make_unique<md::StateNormal>(N, num_species);
+        auto state = std::make_unique<md::StateImpl<md::StateMode::NORMAL>>(N, num_species);
     
         // latticeの情報を取得
         std::getline(file, line);
@@ -277,7 +277,7 @@ namespace md::utils {
         }
     
         // デバイスに転送
-        state->init_normal(
+        state->init(
             h_x.data(), h_y.data(), h_z.data(), 
             h_vel_x.data(), h_vel_y.data(), h_vel_z.data(), 
             h_force_x.data(), h_force_y.data(), h_force_z.data(), 

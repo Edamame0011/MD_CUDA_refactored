@@ -9,6 +9,7 @@ namespace md {
     class TemperatureScheduler;
 
     namespace integrators {
+        template <StateMode mode>
         class LangevinIntegrator : public Integrator {
             public:
                 LangevinIntegrator(
