@@ -1,7 +1,7 @@
 #pragma once
 
 #include <md/core/Cell.cuh>
-#include <md/core/State.hpp>
+#include <md/core/constant.h>
 
 namespace md {
     namespace neighbour {
@@ -14,13 +14,13 @@ namespace md {
         };
 
         struct CalcDist {
-            DeviceVec3 pos;
-            DeviceVec3 nl_conf;
+            DevicePointer3<float> pos;
+            DevicePointer3<float> nl_conf;
             Cell cell;
 
             CalcDist(
-                DeviceVec3 _pos, 
-                DeviceVec3 _nl_conf, 
+                DevicePointer3<float> _pos, 
+                DevicePointer3<float> _nl_conf, 
                 Cell _cell
             ) : pos(_pos), nl_conf(_nl_conf), cell(_cell) {}
 
@@ -50,8 +50,8 @@ namespace md {
         template <bool use_graph>
         __global__ void generate_nl_kernel(
             bool* flag, 
-            const DeviceVec3 pos, 
-            const DeviceVec3 nl_conf, 
+            const DevicePointer3<float> pos, 
+            const DevicePointer3<float> nl_conf, 
             const int* __restrict__ species, 
             const int num_atoms, 
             const int num_species, 
@@ -65,7 +65,7 @@ namespace md {
         template <bool use_graph>
         __global__ void generate_nl_cell_list_kernel(
             const bool* __restrict__ flag, 
-            const DeviceVec3 pos, 
+            const DevicePointer3<float> pos, 
             const int* __restrict__ species, 
             const int num_atoms, 
             const int num_species, 
@@ -84,8 +84,8 @@ namespace md {
         template <bool use_graph>
         __global__ void update_nl_conf_kernel(
             const bool* __restrict__ flag, 
-            const DeviceVec3 pos, 
-            DeviceVec3 nl_conf, 
+            const DevicePointer3<float> pos, 
+            DevicePointer3<float> nl_conf, 
             int num_atoms
         );
 
@@ -98,7 +98,7 @@ namespace md {
         template <bool use_graph>
         __global__ void calc_cell_id_kernel(
             const bool* flag, 
-            const DeviceVec3 pos, 
+            const DevicePointer3<float> pos, 
             int* __restrict__ cell_id, 
             int* __restrict__ perm, 
             const int num_atoms, 

@@ -12,7 +12,9 @@ namespace md {
 
             virtual void stepOne(State* state, SimState& simstate) = 0;
             virtual void stepTwo(State* state, SimState& simstate) = 0;
-        
+    
+            Thermostat(const Thermostat&) = delete;
+            Thermostat& operator=(const Thermostat&) = delete;
         protected:
             Thermostat() = default;
     };

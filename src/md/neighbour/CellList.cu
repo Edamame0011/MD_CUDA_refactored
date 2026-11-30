@@ -9,7 +9,10 @@
 namespace md {
     CellList::CellList(std::array<int, 3> M, State* state, Cell& cell)
     : M_(M) {
-        const auto N = state->n_atoms;
+        // バッファが確保されていなければ確保する。
+        state->malloc_buffer();
+        
+        const auto N = state->n_atoms_;
         const auto& lattice = cell.get_lattice();
 
         num_cells_ = M[0] * M[1] * M[2];
@@ -34,11 +37,11 @@ namespace md {
             N
         );
 
-        cudaMalloc(&d_temp_storage, temp_storage_bytes);
+        CUDA_CHECK(cudaMalloc(&d_temp_storage, temp_storage_bytes));
     }
 
     CellList::~CellList() {
-        cudaFree(d_temp_storage);
+        CUDA_CHECK(cudaFree(d_temp_storage));
     }
 
     namespace neighbour {
@@ -47,7 +50,7 @@ namespace md {
 
         template <bool use_graph>
         void CellListImpl<use_graph>::generate(State* state, SimState& simstate, Cell& cell, bool* flag) {
-            auto n_atoms = state->n_atoms;
+            auto n_atoms = state->n_atoms_;
             int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
 
             int* cell_id_ptr = thrust::raw_pointer_cast(cell_id_.data());
@@ -55,7 +58,7 @@ namespace md {
 
             calc_cell_id_kernel<use_graph><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                 flag, 
-                state->pos, 
+                state->particle_.pos, 
                 cell_id_ptr, 
                 perm_ptr, 
                 n_atoms, 
@@ -71,7 +74,7 @@ namespace md {
 
         template <bool use_graph>
         void CellListImpl<use_graph>::sort(State* state, SimState& simstate, bool* flag) {
-            auto n_atoms = state->n_atoms;
+            auto n_atoms = state->n_atoms_;
 
             int* cell_id_ptr = thrust::raw_pointer_cast(cell_id_.data());
             int* perm_ptr = thrust::raw_pointer_cast(perm_.data());
@@ -94,7 +97,7 @@ namespace md {
 
             if constexpr (use_graph) {
                 state->reorder(sorted_perm_ptr, simstate.stream, true, flag);
-                state->overwrite_buufer(flag, simstate.stream);
+                state->overwrite_buffer(flag, simstate.stream);
 
                 int num_blocks_cell = (num_cells_ + NUM_THREADS) / NUM_THREADS;
                 calc_cell_start_kernel<<<num_blocks_cell, NUM_THREADS, 0, simstate.stream>>>(

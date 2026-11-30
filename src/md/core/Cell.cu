@@ -4,8 +4,8 @@
 #include <thrust/fill.h>
 #include <thrust/execution_policy.h>
 
-using DeviceVec3 = md::DeviceVec3;
-using DeviceInt3 = md::DeviceInt3;
+using DeviceVec3 = md::DevicePointer3<float>;
+using DeviceInt3 = md::DevicePointer3<int>;
 
 namespace {
     __global__ void apply_pbc_kernel(
@@ -45,13 +45,13 @@ namespace md {
     : lattice{_lattice[0], _lattice[1], _lattice[2]}, lattice_inv{1.0f/_lattice[0], 1.0f/_lattice[1], 1.0f/_lattice[2]} {}
 
     void Cell::apply_pbc(State* state, SimState& simstate) const {
-        auto N = state->n_atoms;
+        auto N = state->n_atoms_;
 
         int num_threads = 256;
         int num_blocks = (num_threads + N - 1) / num_threads;
         apply_pbc_kernel<<<num_blocks, num_threads, 0, simstate.stream>>>(
-            state->pos, 
-            state->image, 
+            state->particle_.pos, 
+            state->particle_.image, 
             lattice, 
             lattice_inv, 
             N

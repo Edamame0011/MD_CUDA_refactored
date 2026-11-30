@@ -12,14 +12,8 @@
 #include <string>
 
 namespace {
-    void check_cuda(cudaError_t error, const char* operation) {
-        if (error != cudaSuccess) {
-            throw std::runtime_error(std::string(operation) + ": " + cudaGetErrorString(error));
-        }
-    }
-
     struct ParticleKineticEnergy {
-        md::DeviceVec3 velocity;
+        md::DevicePointer3<float> velocity;
         const float* mass;
         float inverse_conversion_factor;
 
@@ -35,7 +29,7 @@ namespace {
 
 namespace md::thermostats {
     KinEnergyCalculator::KinEnergyCalculator(const State* state)
-        : capacity_(state->n_atoms) {
+        : capacity_(state->n_atoms_) {
         if (capacity_ <= 0) {
             throw std::invalid_argument("kinetic energy requires at least one atom");
         }
@@ -44,38 +38,30 @@ namespace md::thermostats {
         }
 
         try {
-            check_cuda(cudaMalloc(&d_kinetic_energy_, sizeof(*d_kinetic_energy_)),
-                       "allocating float kinetic energy");
+            CUDA_CHECK(cudaMalloc(&d_kinetic_energy_, sizeof(*d_kinetic_energy_)));
             const ParticleKineticEnergy transform{
-                state->vel,
-                state->mass,
+                state->particle_.vel,
+                state->particle_.mass,
                 1.0f / conversion_factor
             };
             const auto input = thrust::make_transform_iterator(
                 thrust::counting_iterator<int>(0), transform);
-            check_cuda(cub::DeviceReduce::Sum(
-                nullptr,
-                temp_storage_bytes_,
-                input,
-                d_kinetic_energy_,
-                capacity_
-            ), "querying kinetic energy reduction storage");
-            check_cuda(cudaMalloc(&d_temp_storage_, temp_storage_bytes_),
-                       "allocating kinetic energy reduction storage");
+            cub::DeviceReduce::Sum(nullptr, temp_storage_bytes_, input, d_kinetic_energy_, capacity_);
+            CUDA_CHECK(cudaMalloc(&d_temp_storage_, temp_storage_bytes_));
         } catch (...) {
-            cudaFree(d_temp_storage_);
-            cudaFree(d_kinetic_energy_);
+            CUDA_CHECK(cudaFree(d_temp_storage_));
+            CUDA_CHECK(cudaFree(d_kinetic_energy_));
             throw;
         }
     }
 
     KinEnergyCalculator::~KinEnergyCalculator() {
-        cudaFree(d_temp_storage_);
-        cudaFree(d_kinetic_energy_);
+        CUDA_CHECK(cudaFree(d_temp_storage_));
+        CUDA_CHECK(cudaFree(d_kinetic_energy_));
     }
 
     void KinEnergyCalculator::calc_kinetic_energy(const State* state, SimState& simstate) {
-        if (state->n_atoms != capacity_) {
+        if (state->n_atoms_ != capacity_) {
             throw std::invalid_argument("State atom count differs from calculator capacity");
         }
         if (!std::isfinite(conversion_factor) || conversion_factor <= 0.0f) {
@@ -83,20 +69,20 @@ namespace md::thermostats {
         }
 
         const ParticleKineticEnergy transform{
-            state->vel,
-            state->mass,
+            state->particle_.vel,
+            state->particle_.mass,
             1.0f / conversion_factor
         };
         const auto input = thrust::make_transform_iterator(thrust::counting_iterator<int>(0), transform);
 
-        check_cuda(cub::DeviceReduce::Sum(
+        cub::DeviceReduce::Sum(
             d_temp_storage_,
             temp_storage_bytes_,
             input,
             d_kinetic_energy_,
-            state->n_atoms,
+            state->n_atoms_,
             simstate.stream
-        ), "reducing kinetic energy");
+        );
 
     }
 
@@ -105,14 +91,14 @@ namespace md::thermostats {
         calc_kinetic_energy(state, simstate);
 
         float result = 0.0f;
-        check_cuda(cudaMemcpyAsync(
+        cudaMemcpyAsync(
             &result,
             d_kinetic_energy_,
             sizeof(result),
             cudaMemcpyDeviceToHost,
             simstate.stream
-        ), "copying kinetic energy to host");
-        check_cuda(cudaStreamSynchronize(simstate.stream), "synchronizing kinetic energy stream");
+        );
+        cudaStreamSynchronize(simstate.stream);
         return result;
     }
 }

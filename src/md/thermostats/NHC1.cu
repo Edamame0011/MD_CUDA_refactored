@@ -63,7 +63,7 @@ namespace {
     }
 
     __global__ void scale_velocities(
-        md::DeviceVec3 velocity,
+        md::DevicePointer3<float> velocity,
         int atom_count,
         const md::thermostats::NHC1ChainState* chain
     ) {
@@ -94,7 +94,7 @@ namespace md::thermostats {
     }
 
     void NHC1::init(State* state, SimState& simstate) {
-        atom_count_ = state->n_atoms;
+        atom_count_ = state->n_atoms_;
         degrees_of_freedom_ = 3 * atom_count_;
         calculator_ = std::make_unique<KinEnergyCalculator>(state);
         cudaMemsetAsync(chain_state_, 0, sizeof(*chain_state_), simstate.stream);
@@ -131,7 +131,7 @@ namespace md::thermostats {
 
         const int blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
         scale_velocities<<<blocks, NUM_THREADS, 0, simstate.stream>>>(
-            state->vel, 
+            state->particle_.vel, 
             atom_count_, 
             chain_state_
         );

@@ -60,7 +60,7 @@ namespace {
     }
 
     __global__ void scale_velocities(
-        md::DeviceVec3 velocity, int atom_count, const float* scaling_factor) {
+        md::DevicePointer3<float> velocity, int atom_count, const float* scaling_factor) {
         const int index = blockIdx.x * blockDim.x + threadIdx.x;
         if (index >= atom_count) {
             return;
@@ -93,7 +93,7 @@ namespace md::thermostats {
     }
 
     void BussiThermostat::init(State* state, SimState& simstate, unsigned long long seed) {
-        this->atom_count_ = state->n_atoms;
+        this->atom_count_ = state->n_atoms_;
         this->degrees_of_freedom_ = 3 * atom_count_;
         this->calculator_ = std::make_unique<KinEnergyCalculator>(state);
 
@@ -120,7 +120,7 @@ namespace md::thermostats {
 
         const int blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
         scale_velocities<<<blocks, NUM_THREADS, 0, simstate.stream>>>(
-            state->vel, 
+            state->particle_.vel, 
             atom_count_, 
             scaling_factor_
         );

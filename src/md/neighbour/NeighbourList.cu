@@ -1,6 +1,7 @@
 #include <md/neighbour/NeighbourList.hpp>
 #include <md/neighbour/NeighbourUtils.cuh>
 #include <md/neighbour/CellList.hpp>
+#include <md/core/State.hpp>
 
 #include <md/core/constant.h>
 
@@ -8,10 +9,10 @@ using Top2 = md::neighbour::Top2;
 
 namespace md {
     NeighbourList::NeighbourList(int n_atoms, int n_species, int max_neighbours, float margin) : max_neighbours_(max_neighbours), margin_(margin) {
-        cudaMalloc(&this->nl_conf_.x, n_atoms * sizeof(float));
-        cudaMalloc(&this->nl_conf_.y, n_atoms * sizeof(float));
-        cudaMalloc(&this->nl_conf_.z, n_atoms * sizeof(float));
-        cudaMalloc(&this->top2_, sizeof(Top2));
+        CUDA_CHECK(cudaMalloc(&this->nl_conf_.x, n_atoms * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&this->nl_conf_.y, n_atoms * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&this->nl_conf_.z, n_atoms * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&this->top2_, sizeof(Top2)));
 
         list_.resize(n_atoms * max_neighbours_);
         count_.resize(n_atoms);
@@ -20,10 +21,10 @@ namespace md {
     }
 
     NeighbourList::~NeighbourList() {
-        cudaFree(this->nl_conf_.x);
-        cudaFree(this->nl_conf_.y);
-        cudaFree(this->nl_conf_.z);
-        cudaFree(this->top2_);
+        CUDA_CHECK(cudaFree(this->nl_conf_.x));
+        CUDA_CHECK(cudaFree(this->nl_conf_.y));
+        CUDA_CHECK(cudaFree(this->nl_conf_.z));
+        CUDA_CHECK(cudaFree(this->top2_));
     }
 
     void NeighbourList::init_cutoff(const std::vector<float>& cutoff_) {
@@ -67,7 +68,7 @@ namespace md {
 
         template <bool use_graph, bool use_cell_list>
         void NeighbourListImpl<use_graph, use_cell_list>::generate(State* state, SimState& simstate, Cell& cell) {
-            auto N = state->n_atoms;
+            auto N = state->n_atoms_;
             int update_nl_conf_num_blocks = (N + NUM_THREADS - 1) / NUM_THREADS;
 
             // NLの作成
@@ -81,8 +82,8 @@ namespace md {
                 
                 generate_nl_cell_list_kernel<use_graph><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                     this->flag_, 
-                    state->pos, 
-                    state->species, 
+                    state->particle_.pos, 
+                    state->particle_.species, 
                     N, 
                     num_species_, 
                     max_neighbours_, 
@@ -99,7 +100,7 @@ namespace md {
 
                 update_nl_conf_kernel<use_graph><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                     this->flag_, 
-                    state->pos, 
+                    state->particle_.pos, 
                     nl_conf_, 
                     N
                 );
@@ -109,9 +110,9 @@ namespace md {
                 int num_blocks = (N + num_warps - 1) / num_warps;
                 generate_nl_kernel<use_graph><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                     this->flag_, 
-                    state->pos, 
+                    state->particle_.pos, 
                     nl_conf_, 
-                    state->species, 
+                    state->particle_.species, 
                     N, 
                     this->num_species_, 
                     this->max_neighbours_, 
@@ -131,7 +132,7 @@ namespace md {
 
             // バッファの確保
             CalcDist op(
-                state->pos, 
+                state->particle_.pos, 
                 this->nl_conf_, 
                 cell
             );
@@ -153,12 +154,12 @@ namespace md {
 
         template <bool use_graph, bool use_cell_list>
         void NeighbourListImpl<use_graph, use_cell_list>::check(State* state, SimState& simstate, Cell& cell) {
-            auto N = state->n_atoms;
+            auto N = state->n_atoms_;
             int update_nl_conf_num_blocks = (N + NUM_THREADS - 1) / NUM_THREADS;
 
             // 移動距離の大きい順に2粒子の移動距離を表すTop2オブジェクトを計算
             CalcDist op(
-                state->pos, 
+                state->particle_.pos, 
                 this->nl_conf_, 
                 cell
             );
@@ -193,8 +194,8 @@ namespace md {
 
                     generate_nl_cell_list_kernel<true><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                         this->flag_, 
-                        state->pos, 
-                        state->species, 
+                        state->particle_.pos, 
+                        state->particle_.species, 
                         N, 
                         num_species_, 
                         max_neighbours_, 
@@ -211,7 +212,7 @@ namespace md {
                 
                     update_nl_conf_kernel<true><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                         this->flag_, 
-                        state->pos, 
+                        state->particle_.pos, 
                         nl_conf_, 
                         N
                     );
@@ -221,9 +222,9 @@ namespace md {
                     int num_blocks = (N + num_warps - 1) / num_warps;
                     generate_nl_kernel<true><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                         this->flag_, 
-                        state->pos, 
+                        state->particle_.pos, 
                         nl_conf_, 
-                        state->species, 
+                        state->particle_.species, 
                         N, 
                         this->num_species_, 
                         this->max_neighbours_, 
@@ -251,8 +252,8 @@ namespace md {
 
                         generate_nl_cell_list_kernel<false><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                             this->flag_, 
-                            state->pos, 
-                            state->species, 
+                            state->particle_.pos, 
+                            state->particle_.species, 
                             N, 
                             num_species_, 
                             max_neighbours_, 
@@ -269,7 +270,7 @@ namespace md {
                     
                         update_nl_conf_kernel<false><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                             this->flag_, 
-                            state->pos, 
+                            state->particle_.pos, 
                             nl_conf_, 
                             N
                         );
@@ -279,9 +280,9 @@ namespace md {
                         int num_blocks = (N + num_warps - 1) / num_warps;
                         generate_nl_kernel<false><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                             this->flag_, 
-                            state->pos, 
+                            state->particle_.pos, 
                             nl_conf_, 
-                            state->species, 
+                            state->particle_.species, 
                             N, 
                             this->num_species_, 
                             this->max_neighbours_, 

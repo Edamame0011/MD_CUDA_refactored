@@ -8,9 +8,9 @@ namespace md::integrators {
         const float dt, 
         const float dt_half_conv, 
         const int n_atoms, 
-        DeviceVec3 pos, 
-        DeviceVec3 vel, 
-        const DeviceVec3 force, 
+        DevicePointer3<float> pos, 
+        DevicePointer3<float> vel, 
+        const DevicePointer3<float> force, 
         const float* __restrict__ mass_inv
     ) {
         int idx = threadIdx.x + blockIdx.x * blockDim.x;
@@ -41,8 +41,8 @@ namespace md::integrators {
     __global__ void velocity_verlet_steptwo_kernel(
         const float dt_half_conv, 
         const int n_atoms, 
-        DeviceVec3 vel, 
-        const DeviceVec3 force, 
+        DevicePointer3<float> vel, 
+        const DevicePointer3<float> force, 
         const float* __restrict__ mass_inv
     ) {
         int idx = threadIdx.x + blockIdx.x * blockDim.x;
@@ -60,8 +60,8 @@ namespace md::integrators {
         vel.z[idx] += force.z[idx] * coeff;
     }
 
-    template __global__ void velocity_verlet_stepone_kernel<md::StateMode::LJ>(const float, const float, const int, DeviceVec3, DeviceVec3, const DeviceVec3, const float*);
-    template __global__ void velocity_verlet_stepone_kernel<md::StateMode::NORMAL>(const float, const float, const int, DeviceVec3, DeviceVec3, const DeviceVec3, const float*);
-    template __global__ void velocity_verlet_steptwo_kernel<md::StateMode::LJ>(const float, const int, DeviceVec3, const DeviceVec3, const float*);
-    template __global__ void velocity_verlet_steptwo_kernel<md::StateMode::NORMAL>(const float, const int, DeviceVec3, const DeviceVec3, const float*);
+    INSTANTIATE_KERNEL(velocity_verlet_stepone_kernel<md::StateMode::LJ>)
+    INSTANTIATE_KERNEL(velocity_verlet_stepone_kernel<md::StateMode::NORMAL>)
+    INSTANTIATE_KERNEL(velocity_verlet_steptwo_kernel<md::StateMode::LJ>)
+    INSTANTIATE_KERNEL(velocity_verlet_steptwo_kernel<md::StateMode::NORMAL>)
 }

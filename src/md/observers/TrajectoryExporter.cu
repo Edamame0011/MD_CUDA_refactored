@@ -5,17 +5,9 @@
 #include <md/interactions/Interaction.hpp>
 
 #include <cuda_runtime.h>
-
+#include <iostream>
 #include <iomanip>
 #include <stdexcept>
-
-namespace {
-    void check_cuda(cudaError_t status, const char* operation) {
-        if (status != cudaSuccess) {
-            throw std::runtime_error(std::string("TrajectoryExporter: ") + operation + ": " + cudaGetErrorString(status));
-        }
-    }
-}
 
 namespace md::observers {
     TrajectoryExporter::TrajectoryExporter(
@@ -29,7 +21,7 @@ namespace md::observers {
             throw std::runtime_error("TrajectoryExporter: could not open output file: " + output_path);
         }
 
-        const auto N = static_cast<std::size_t>(state->n_atoms);
+        const auto N = static_cast<std::size_t>(state->n_atoms_);
         positions_.resize(3 * N);
         forces_.resize(3 * N);
         images_.resize(3 * N);
@@ -38,20 +30,20 @@ namespace md::observers {
     }
 
     void TrajectoryExporter::export_frame(State* state, SimState& simstate, bool unwrap) {
-        const auto N = static_cast<std::size_t>(state->n_atoms);
+        const auto N = static_cast<std::size_t>(state->n_atoms_);
 
-        check_cuda(cudaMemcpy(positions_.data(), state->pos.x, N * sizeof(float), cudaMemcpyDeviceToHost), "copy x positions");
-        check_cuda(cudaMemcpy(positions_.data() + N, state->pos.y, N * sizeof(float), cudaMemcpyDeviceToHost), "copy y positions");
-        check_cuda(cudaMemcpy(positions_.data() + 2 * N, state->pos.z, N * sizeof(float), cudaMemcpyDeviceToHost), "copy z positions");
-        check_cuda(cudaMemcpy(forces_.data(), state->force.x, N * sizeof(float), cudaMemcpyDeviceToHost), "copy x forces");
-        check_cuda(cudaMemcpy(forces_.data() + N, state->force.y, N * sizeof(float), cudaMemcpyDeviceToHost), "copy y forces");
-        check_cuda(cudaMemcpy(forces_.data() + 2 * N, state->force.z, N * sizeof(float), cudaMemcpyDeviceToHost), "copy z forces");
-        check_cuda(cudaMemcpy(species_.data(), state->species, N * sizeof(int), cudaMemcpyDeviceToHost), "copy species");
-        check_cuda(cudaMemcpy(particle_ids_.data(), state->particle_id, N * sizeof(int), cudaMemcpyDeviceToHost), "copy particle IDs");
+        CUDA_CHECK(cudaMemcpy(positions_.data(), state->particle_.pos.x, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(positions_.data() + N, state->particle_.pos.y, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(positions_.data() + 2 * N, state->particle_.pos.z, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(forces_.data(), state->particle_.force.x, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(forces_.data() + N, state->particle_.force.y, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(forces_.data() + 2 * N, state->particle_.force.z, N * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(species_.data(), state->particle_.species, N * sizeof(int), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(particle_ids_.data(), state->particle_.particle_id, N * sizeof(int), cudaMemcpyDeviceToHost));
         if (unwrap) {
-            check_cuda(cudaMemcpy(images_.data(), state->image.x, N * sizeof(int), cudaMemcpyDeviceToHost), "copy x images");
-            check_cuda(cudaMemcpy(images_.data() + N, state->image.y, N * sizeof(int), cudaMemcpyDeviceToHost), "copy y images");
-            check_cuda(cudaMemcpy(images_.data() + 2 * N, state->image.z, N * sizeof(int), cudaMemcpyDeviceToHost), "copy z images");
+            CUDA_CHECK(cudaMemcpy(images_.data(), state->particle_.image.x, N * sizeof(int), cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpy(images_.data() + N, state->particle_.image.y, N * sizeof(int), cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpy(images_.data() + 2 * N, state->particle_.image.z, N * sizeof(int), cudaMemcpyDeviceToHost));
         }
 
         std::vector<int> current_index_by_id(N, -1);

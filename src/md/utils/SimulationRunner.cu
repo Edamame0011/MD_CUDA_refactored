@@ -438,12 +438,15 @@ void SimulationRunner::build_interaction(const json& i_setting) {
         int Mz = std::max(3, (int)(lattice[2] / (cutoff_max + margin)));
         std::array<int, 3> M = {Mx, My, Mz};
 
+        // バッファの確保
+        state->malloc_buffer();
+
         if (use_graphs > 0) {
             // cell listの初期化
             this->cl = std::make_unique<md::neighbour::CellListImpl<true>>(M, state.get(), *cell);
 
             // neighbour listの初期化
-            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<true, true>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<true, true>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl_cll->init_cell_list(this->cl.get());
             this->nl = std::move(nl_cll);
             nl->generate(state.get(), *simstate, *cell);
@@ -452,7 +455,7 @@ void SimulationRunner::build_interaction(const json& i_setting) {
             // グラフを使わない場合
             this->cl = std::make_unique<md::neighbour::CellListImpl<false>>(M, state.get(), *cell);
 
-            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<false, true>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<false, true>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl_cll->init_cell_list(this->cl.get());
             this->nl = std::move(nl_cll);
             nl->generate(state.get(), *simstate, *cell);
@@ -460,10 +463,10 @@ void SimulationRunner::build_interaction(const json& i_setting) {
     } else {
         // neighbour listの初期化
         if (use_graphs > 0) {
-            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<true, false>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<true, false>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl->generate(state.get(), *simstate, *cell);
         } else {
-            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<false, false>>(state->n_atoms, state->n_species, max_neighbours, cutoff, margin);
+            this->nl = std::make_unique<md::neighbour::NeighbourListImpl<false, false>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl->generate(state.get(), *simstate, *cell);
         }
     }

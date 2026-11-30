@@ -27,9 +27,9 @@ namespace {
 
     template <md::StateMode mode>
     __global__ void baoab_step_one(
-        md::DeviceVec3 pos,
-        md::DeviceVec3 vel,
-        md::DeviceVec3 force, 
+        md::DevicePointer3<float> pos,
+        md::DevicePointer3<float> vel,
+        md::DevicePointer3<float> force, 
         const float* __restrict__ mass, 
         const float* __restrict__ mass_inv, 
         curandState* random_states,
@@ -92,8 +92,8 @@ namespace {
 
     template <md::StateMode mode>
     __global__ void baoab_step_two(
-        md::DeviceVec3 vel,
-        md::DeviceVec3 force, 
+        md::DevicePointer3<float> vel,
+        md::DevicePointer3<float> force, 
         const float* __restrict__ mass_inv, 
         const int atom_count,
         const float dt_half_conv
@@ -137,8 +137,8 @@ namespace md::integrators {
         SimState& simstate, 
         unsigned long long seed
     ) {
-        atom_count_ = state->n_atoms;
-        dof_ = 3 * state->n_atoms;
+        atom_count_ = state->n_atoms_;
+        dof_ = 3 * state->n_atoms_;
         c1_ = std::exp(-this->gamma_ * simstate.dt);
 
         curand_state_.resize(atom_count_);
@@ -162,11 +162,11 @@ namespace md::integrators {
         // 更新
         const int num_blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
         baoab_step_one<mode><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
-            state->pos, 
-            state->vel, 
-            state->force, 
-            state->mass, 
-            state->mass_inv, 
+            state->particle_.pos, 
+            state->particle_.vel, 
+            state->particle_.force, 
+            state->particle_.mass, 
+            state->particle_.mass_inv, 
             thrust::raw_pointer_cast(this->curand_state_.data()), 
             atom_count_, 
             dt_half, 
@@ -182,9 +182,9 @@ namespace md::integrators {
 
         const int blocks = (atom_count_ + NUM_THREADS - 1) / NUM_THREADS;
         baoab_step_two<mode><<<blocks, NUM_THREADS, 0, simstate.stream>>>(
-            state->vel, 
-            state->force, 
-            state->mass_inv, 
+            state->particle_.vel, 
+            state->particle_.force, 
+            state->particle_.mass_inv, 
             atom_count_, 
             half_dt_conv
         );

@@ -9,8 +9,8 @@ namespace md::neighbour {
     template <bool use_graph>
     __global__ void generate_nl_kernel(
         bool* flag, 
-        const DeviceVec3 pos, 
-        const DeviceVec3 nl_conf, 
+        const DevicePointer3<float> pos, 
+        const DevicePointer3<float> nl_conf, 
         const int* __restrict__ species, 
         const int num_atoms, 
         const int num_species, 
@@ -98,7 +98,7 @@ namespace md::neighbour {
     template <bool use_graph>
     __global__ void generate_nl_cell_list_kernel(
         const bool* __restrict__ flag, 
-        const DeviceVec3 pos, 
+        const DevicePointer3<float> pos, 
         const int* __restrict__ species, 
         const int num_atoms, 
         const int num_species, 
@@ -240,8 +240,8 @@ namespace md::neighbour {
     template <bool use_graph>
     __global__ void update_nl_conf_kernel(
         const bool* __restrict__ flag, 
-        const DeviceVec3 pos, 
-        DeviceVec3 nl_conf, 
+        const DevicePointer3<float> pos, 
+        DevicePointer3<float> nl_conf, 
         int num_atoms
     ) {
         if constexpr (use_graph) {
@@ -270,7 +270,7 @@ namespace md::neighbour {
     template <bool use_graph>
     __global__ void calc_cell_id_kernel(
         const bool* flag, 
-        const DeviceVec3 pos, 
+        const DevicePointer3<float> pos, 
         int* __restrict__ cell_id, 
         int* __restrict__ perm, 
         const int num_atoms, 
@@ -335,12 +335,12 @@ namespace md::neighbour {
         cell_start_idx[cell] = lo;
     }
 
-    template __global__ void generate_nl_kernel<false>(bool*, const DeviceVec3, const DeviceVec3, const int*, const int, const int, const int, int*, int*, const float*, Cell);
-    template __global__ void generate_nl_kernel<true>(bool*, const DeviceVec3, const DeviceVec3, const int*, const int, const int, const int, int*, int*, const float*, Cell);
-    template __global__ void generate_nl_cell_list_kernel<false>(const bool*, const DeviceVec3, const int*, const int, const int, const int, const int, const int, const int, int*, int*, const int*, const int*, const float*, Cell);
-    template __global__ void generate_nl_cell_list_kernel<true>(const bool*, const DeviceVec3, const int*, const int, const int, const int, const int, const int, const int, int*, int*, const int*, const int*, const float*, Cell);
-    template __global__ void update_nl_conf_kernel<false>(const bool*, const DeviceVec3, DeviceVec3, int);
-    template __global__ void update_nl_conf_kernel<true>(const bool*, const DeviceVec3, DeviceVec3, int);
-    template __global__ void calc_cell_id_kernel<false>(const bool*, const DeviceVec3, int*, int*, const int, const int, const int, const int, Cell, const float, const float, const float);
-    template __global__ void calc_cell_id_kernel<true>(const bool*, const DeviceVec3, int*, int*, const int, const int, const int, const int, Cell, const float, const float, const float);
+    INSTANTIATE_KERNEL(generate_nl_kernel<false>)
+    INSTANTIATE_KERNEL(generate_nl_kernel<true>)
+    INSTANTIATE_KERNEL(generate_nl_cell_list_kernel<false>)
+    INSTANTIATE_KERNEL(generate_nl_cell_list_kernel<true>)
+    INSTANTIATE_KERNEL(update_nl_conf_kernel<false>)
+    INSTANTIATE_KERNEL(update_nl_conf_kernel<true>)
+    INSTANTIATE_KERNEL(calc_cell_id_kernel<false>)
+    INSTANTIATE_KERNEL(calc_cell_id_kernel<true>)
 }

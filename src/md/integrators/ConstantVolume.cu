@@ -12,7 +12,7 @@ namespace md::integrators {
         // 熱浴の更新
         this->thermostat->stepOne(state, simstate);
 
-        const auto n_atoms = state->n_atoms;
+        const auto n_atoms = state->n_atoms_;
         const auto dt = simstate.dt;
         const auto dt_half_conv = dt * 0.5f * conversion_factor;
 
@@ -23,17 +23,17 @@ namespace md::integrators {
             dt, 
             dt_half_conv, 
             n_atoms, 
-            state->pos, 
-            state->vel, 
-            state->force, 
-            state->mass_inv
+            state->particle_.pos, 
+            state->particle_.vel, 
+            state->particle_.force, 
+            state->particle_.mass_inv
         );
     }
 
     template <StateMode mode>  
     void ConstantVolume<mode>::integrateStepTwo(State* state, SimState& simstate) {
         const auto dt_half_conv = simstate.dt * 0.5f * conversion_factor;
-        const auto n_atoms = state->n_atoms;
+        const auto n_atoms = state->n_atoms_;
 
         // 更新
         int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
@@ -41,9 +41,9 @@ namespace md::integrators {
         velocity_verlet_steptwo_kernel<mode><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
             dt_half_conv, 
             n_atoms, 
-            state->vel, 
-            state->force, 
-            state->mass_inv
+            state->particle_.vel, 
+            state->particle_.force, 
+            state->particle_.mass_inv
         );
 
         // 熱浴の更新

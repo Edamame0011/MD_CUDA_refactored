@@ -1,6 +1,6 @@
 {
     "meta": {
-        "name": "test_cell_list_no_graph", 
+        "name": "test/test_cell_list_no_graph", 
         "unit": "lj", 
         "seed": 12345
     }, 

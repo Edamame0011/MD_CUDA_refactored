@@ -7,7 +7,7 @@
 
 #include <thrust/transform_reduce.h>
 
-using DeviceVec3 = md::DeviceVec3;
+using DeviceVec3 = md::DevicePointer3<float>;
 using Cell = md::Cell;
 
 namespace {
@@ -241,7 +241,7 @@ namespace md::interactions {
 
     void LJPotential::calc_force(State* state, SimState& simstate) {
         nl->check(state, simstate, cell);
-        auto N = state->n_atoms;
+        auto N = state->n_atoms_;
 
         int num_warps = NUM_THREADS / 32;
         int num_blocks = (N + num_warps - 1) / num_warps;
@@ -259,9 +259,9 @@ namespace md::interactions {
             num_species, 
             N, 
             nl->get_max_neighbours(), 
-            state->pos, 
-            state->force, 
-            state->species, 
+            state->particle_.pos, 
+            state->particle_.force, 
+            state->particle_.species, 
             view, 
             nl->get_list(), 
             nl->get_count(), 
@@ -271,7 +271,7 @@ namespace md::interactions {
 
     float LJPotential::calc_potential(State* state, SimState& simstate){
         nl->check(state, simstate, cell);
-        auto N = state->n_atoms;
+        auto N = state->n_atoms_;
 
         lj_params_view view = {
             thrust::raw_pointer_cast(params.sigma.data()), 
@@ -288,8 +288,8 @@ namespace md::interactions {
             thrust::make_counting_iterator<int>(0), 
             thrust::make_counting_iterator<int>(N), 
             CalcPotential(
-                state->pos, 
-                state->species, 
+                state->particle_.pos, 
+                state->particle_.species, 
                 view, 
                 num_species, 
                 nl->get_max_neighbours(),

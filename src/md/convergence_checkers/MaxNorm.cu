@@ -6,7 +6,7 @@
 #include <thrust/transform_reduce.h>
 #include <thrust/execution_policy.h>
 
-using DeviceVec3 = md::DeviceVec3;
+using DeviceVec3 = md::DevicePointer3<float>;
 
 namespace {
     struct CalcSquaredNorm {
@@ -21,12 +21,12 @@ namespace {
 using namespace md::convergence_checkers;
 
 bool MaxNorm::check(State* state, SimState& simstate) {
-    auto N = state->n_atoms;
+    auto N = state->n_atoms_;
     float max2 = thrust::transform_reduce(
         thrust::cuda::par.on(simstate.stream), 
         thrust::make_counting_iterator<int>(0), 
         thrust::make_counting_iterator<int>(N), 
-        CalcSquaredNorm(state->force), 
+        CalcSquaredNorm(state->particle_.force), 
         0.0f, 
         thrust::maximum<float>()
     );

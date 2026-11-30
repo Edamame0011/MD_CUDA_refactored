@@ -12,7 +12,7 @@
 #include <md/convergence_checkers/ConvChecker.hpp>
 #include <md/core/Cell.cuh>
 
-using DeviceVec3 = md::DeviceVec3;
+using DeviceVec3 = md::DevicePointer3<float>;
 
 namespace {
     struct CalcDot {
@@ -160,12 +160,12 @@ void FireMinimizer::set_hyper_parameters(
 }
 
 void FireMinimizer::run() {
-    auto N = state_->n_atoms;
+    auto N = state_->n_atoms_;
 
     interaction_->calc_force(state_, simstate_);
-    cudaMemsetAsync(state_->vel.x, 0.0f, N * sizeof(float), simstate_.stream);
-    cudaMemsetAsync(state_->vel.y, 0.0f, N * sizeof(float), simstate_.stream);
-    cudaMemsetAsync(state_->vel.z, 0.0f, N * sizeof(float), simstate_.stream);
+    cudaMemsetAsync(state_->particle_.vel.x, 0.0f, N * sizeof(float), simstate_.stream);
+    cudaMemsetAsync(state_->particle_.vel.y, 0.0f, N * sizeof(float), simstate_.stream);
+    cudaMemsetAsync(state_->particle_.vel.z, 0.0f, N * sizeof(float), simstate_.stream);
 
     int n_pos = 0;
     int n_neg = 0;
@@ -182,8 +182,8 @@ void FireMinimizer::run() {
             thrust::make_counting_iterator<size_t>(0), 
             thrust::make_counting_iterator<size_t>(N), 
             CalcDot(
-                state_->vel, 
-                state_->force
+                state_->particle_.vel, 
+                state_->particle_.force
             ), 
             0.0f, 
             thrust::plus()
@@ -208,8 +208,8 @@ void FireMinimizer::run() {
                 thrust::make_counting_iterator<size_t>(0),  
                 thrust::make_counting_iterator<size_t>(N), 
                 Correct(
-                    state_->pos, 
-                    state_->vel, 
+                    state_->particle_.pos, 
+                    state_->particle_.vel, 
                     dt * 0.5f
                 )
             );
@@ -222,10 +222,10 @@ void FireMinimizer::run() {
             thrust::make_counting_iterator<int>(0), 
             thrust::make_counting_iterator<int>(N), 
             IntegrateStepOne(
-                state_->pos, 
-                state_->vel, 
-                state_->force, 
-                state_->mass_inv, 
+                state_->particle_.pos, 
+                state_->particle_.vel, 
+                state_->particle_.force, 
+                state_->particle_.mass_inv, 
                 dt, 
                 dt_half_conv, 
                 alpha
@@ -236,11 +236,11 @@ void FireMinimizer::run() {
         thrust::for_each(
             thrust::cuda::par.on(simstate_.stream), 
             thrust::make_counting_iterator<int>(0), 
-            thrust::make_counting_iterator<int>(state_->n_atoms), 
+            thrust::make_counting_iterator<int>(state_->n_atoms_), 
             IntegrateStepTwo(
-                state_->vel, 
-                state_->force, 
-                state_->mass_inv, 
+                state_->particle_.vel, 
+                state_->particle_.force, 
+                state_->particle_.mass_inv, 
                 dt_half_conv
             )
         );

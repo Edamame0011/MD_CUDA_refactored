@@ -144,9 +144,9 @@ namespace md::utils {
 
     void init_velocities(State* state, float temperature, std::mt19937& mt) {
         // デバイスから質量を転送
-        auto N = state->n_atoms;
+        auto N = state->n_atoms_;
         std::vector<float> h_mass(N);
-        cudaMemcpy(h_mass.data(), state->mass, N * sizeof(float), cudaMemcpyDeviceToHost);
+        cudaMemcpy(h_mass.data(), state->particle_.mass, N * sizeof(float), cudaMemcpyDeviceToHost);
 
         // 平均0、分散1のガウス分布
         std::normal_distribution<float> dist_trans(0.0, 1);

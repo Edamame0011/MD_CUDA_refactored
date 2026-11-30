@@ -4,6 +4,7 @@
 #include <c10/cuda/CUDAGuard.h>
 
 #include <md/core/State.hpp>
+#include <md/core/constant.h>
 #include <md/neighbour/NeighbourList.hpp>
 #include <md/core/Cell.cuh>
 
@@ -11,7 +12,7 @@
 #include <thrust/execution_policy.h>
 #include <thrust/scan.h>
 
-using DeviceVec3 = md::DeviceVec3;
+using DeviceVec3 = md::DevicePointer3<float>;
 using Cell = md::Cell;
 
 namespace {
@@ -129,32 +130,32 @@ namespace md::interactions {
         int _num_max_edges, 
         const std::string model_path
     ) : cell(_cell), cutoff(_cutoff), nl(_nl), num_max_edges(_num_max_edges), loader(model_path) {
-        auto N = state->n_atoms;
+        auto N = state->n_atoms_;
 
         // メモリの確保
-        cudaMalloc(&x_ptr, N * sizeof(int64_t));
-        cudaMalloc(&edge_weight_ptr, 3 * num_max_edges * sizeof(float));
-        cudaMalloc(&edge_index_ptr, 2 * num_max_edges * sizeof(int64_t));
-        cudaMalloc(&counts, N * sizeof(int));
-        cudaMalloc(&offsets, N * sizeof(int));
+        CUDA_CHECK(cudaMalloc(&x_ptr, N * sizeof(int64_t)));
+        CUDA_CHECK(cudaMalloc(&edge_weight_ptr, 3 * num_max_edges * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&edge_index_ptr, 2 * num_max_edges * sizeof(int64_t)));
+        CUDA_CHECK(cudaMalloc(&counts, N * sizeof(int)));
+        CUDA_CHECK(cudaMalloc(&offsets, N * sizeof(int)));
     }
 
     NNP::~NNP() {
-        cudaFree(x_ptr);
-        cudaFree(edge_weight_ptr);
-        cudaFree(edge_index_ptr);
-        cudaFree(counts);
-        cudaFree(offsets);
+        CUDA_CHECK(cudaFree(x_ptr));
+        CUDA_CHECK(cudaFree(edge_weight_ptr));
+        CUDA_CHECK(cudaFree(edge_index_ptr));
+        CUDA_CHECK(cudaFree(counts));
+        CUDA_CHECK(cudaFree(offsets));
     }
 
     void NNP::create_graph(State* state, SimState& simstate) {
-        int N = state->n_atoms;
+        int N = state->n_atoms_;
 
         int num_threads = 256;
         int num_blocks = (N + num_threads - 1) / num_threads;
 
         count_pairs_kernel<<<num_blocks, num_threads, 0, simstate.stream>>>(
-            state->pos, 
+            state->particle_.pos, 
             counts, 
             nl->get_list(), 
             nl->get_count(), 
@@ -186,7 +187,7 @@ namespace md::interactions {
         }
 
         build_graph_kernel<<<num_blocks, num_threads, 0, simstate.stream>>>(
-            state->pos, 
+            state->particle_.pos, 
             edge_index_ptr, 
             edge_weight_ptr, 
             offsets, 
@@ -204,14 +205,14 @@ namespace md::interactions {
         // int32_t -> int64_t
         thrust::copy(
             thrust::device, 
-            state->atomic_number, 
-            state->atomic_number + N, 
+            state->particle_.atomic_number, 
+            state->particle_.atomic_number + N, 
             x_ptr
         );
     }
 
     void NNP::calc_force(State* state, SimState& simstate) {
-        int N = state->n_atoms;
+        int N = state->n_atoms_;
 
         nl->check(state, simstate, cell);
         create_graph(state, simstate);
@@ -233,14 +234,14 @@ namespace md::interactions {
 
         float* force_ptr = outputs[1].data_ptr<float>();
 
-        cudaMemcpyAsync(state->force.x, force_ptr, 3 * N * sizeof(float), cudaMemcpyDeviceToDevice, simstate.stream);
+        cudaMemcpyAsync(state->particle_.force.x, force_ptr, 3 * N * sizeof(float), cudaMemcpyDeviceToDevice, simstate.stream);
     }
 
     float NNP::calc_potential(State* state, SimState& simstate) {
         nl->check(state, simstate, cell);
         create_graph(state, simstate);
 
-        int N = state->n_atoms;
+        int N = state->n_atoms_;
 
         auto opt = torch::TensorOptions().device(torch::kCUDA);
         inputs = {

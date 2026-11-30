@@ -23,7 +23,7 @@ namespace md {
             thrust::device_vector<float> cutoff_margin_sq_;
             int max_neighbours_, num_species_;
             float margin_;
-            DeviceVec3 nl_conf_;
+            DevicePointer3<float> nl_conf_;
             md::neighbour::Top2* top2_;
 
             void* d_temp_storage_ = nullptr;
