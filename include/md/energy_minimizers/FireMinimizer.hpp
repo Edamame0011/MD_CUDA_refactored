@@ -7,7 +7,6 @@ namespace md {
     class SimState;
     class Interaction;
     class Observer;
-    class Cell;
     class ConvChecker;
 
     namespace energy_minimizers {
@@ -16,7 +15,6 @@ namespace md {
                 FireMinimizer(
                     State* state, 
                     SimState& simstate, 
-                    Cell* cell, 
                     Interaction* interaction, 
                     Observer* observer, 
                     ConvChecker* checker
@@ -39,7 +37,6 @@ namespace md {
             private:
                 State* state_;
                 SimState& simstate_;
-                Cell* cell_ = nullptr;
                 Interaction* interaction_ = nullptr;
                 Observer* observer_ = nullptr;
                 ConvChecker* checker_ = nullptr;

@@ -10,6 +10,8 @@ namespace md::neighbour {
     __global__ void generate_nl_kernel(
         bool* flag, 
         const DevicePointer3<float> pos, 
+        float* __restrict__ lattice, 
+        float* __restrict__ lattice_inv, 
         const DevicePointer3<float> nl_conf, 
         const int* __restrict__ species, 
         const int num_atoms, 
@@ -17,8 +19,7 @@ namespace md::neighbour {
         const int max_neighbours, 
         int* __restrict__ list, 
         int* __restrict__ count, 
-        const float* __restrict__  cutoff_margin_sq, 
-        Cell cell
+        const float* __restrict__  cutoff_margin_sq
     ) {
         if constexpr (use_graph) {
             if (!*flag) return;
@@ -64,7 +65,7 @@ namespace md::neighbour {
                     auto dy = pyi - pyj;
                     auto dz = pzi - pzj;
                     
-                    cell.apply_pbc_device(&dx, &dy, &dz);
+                    md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
 
                     const auto dist_sq = dx * dx + dy * dy + dz * dz;
 
@@ -99,6 +100,8 @@ namespace md::neighbour {
     __global__ void generate_nl_cell_list_kernel(
         const bool* __restrict__ flag, 
         const DevicePointer3<float> pos, 
+        float* __restrict__ lattice, 
+        float* __restrict__ lattice_inv, 
         const int* __restrict__ species, 
         const int num_atoms, 
         const int num_species, 
@@ -110,8 +113,7 @@ namespace md::neighbour {
         int* __restrict__ count, 
         const int* __restrict__ cell_id, 
         const int* __restrict__ cell_start_idx, 
-        const float* __restrict__ cutoff_margin_sq, 
-        Cell cell
+        const float* __restrict__ cutoff_margin_sq
     ) { 
         if constexpr (use_graph) {
             if (!*flag) return;
@@ -204,7 +206,7 @@ namespace md::neighbour {
                             float dy_pos = pyi - pyj;
                             float dz_pos = pzi - pzj;
 
-                            cell.apply_pbc_device(&dx_pos, &dy_pos, &dz_pos);
+                            md::apply_pbc_device_kernel(&dx_pos, &dy_pos, &dz_pos, lattice, lattice_inv);
 
                             const float dist_sq = dx_pos * dx_pos + dy_pos * dy_pos + dz_pos * dz_pos;
 
@@ -271,13 +273,14 @@ namespace md::neighbour {
     __global__ void calc_cell_id_kernel(
         const bool* flag, 
         const DevicePointer3<float> pos, 
+        float* __restrict__ lattice, 
+        float* __restrict__ lattice_inv, 
         int* __restrict__ cell_id, 
         int* __restrict__ perm, 
         const int num_atoms, 
         const int Mx, 
         const int My, 
         const int Mz, 
-        Cell cell, 
         const float cell_size_inv_x, 
         const float cell_size_inv_y, 
         const float cell_size_inv_z
@@ -294,7 +297,7 @@ namespace md::neighbour {
         auto pz = pos.z[idx];
 
         // pbc補正
-        cell.apply_pbc_wrap_device(&px, &py, &pz);
+        md::apply_pbc_wrap_device_kernel(&px, &py, &pz, lattice, lattice_inv);
 
         // セルインデックスの計算
         int cx = max(0, min(Mx - 1, (int)(px * cell_size_inv_x)));

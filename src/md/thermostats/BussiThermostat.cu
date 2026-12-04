@@ -2,6 +2,7 @@
 
 #include <md/core/State.hpp>
 #include <md/core/constant.h>
+#include <md/core/device_constant.cuh>
 #include <md/temperature_schedulers/TemperatureScheduler.hpp>
 #include <md/thermostats/KinEnergyCalculator.hpp>
 

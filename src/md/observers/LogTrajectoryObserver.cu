@@ -1,7 +1,6 @@
 #include <md/observers/LogTrajectoryObserver.hpp>
 #include <md/observers/TrajectoryExporter.hpp>
 #include <md/core/State.hpp>
-#include <md/core/Cell.cuh>
 
 #include <cmath>
 

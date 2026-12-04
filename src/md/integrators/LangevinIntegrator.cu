@@ -3,7 +3,7 @@
 #include <md/core/State.hpp>
 #include <md/core/constant.h>
 #include <md/temperature_schedulers/TemperatureScheduler.hpp>
-#include <md/thermostats/Thermostat.cuh>
+#include <md/thermostats/Thermostat.hpp>
 
 #include <cmath>
 #include <stdexcept>

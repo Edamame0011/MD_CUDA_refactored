@@ -13,7 +13,6 @@ namespace md {
     class Integrator;
     class Interaction;
     class Observer;
-    class Cell;
     class NeighbourList;
     class CellList;
     class TemperatureScheduler;
@@ -35,7 +34,6 @@ namespace md::utils {
 
             std::unique_ptr<State> state;
             std::unique_ptr<SimState> simstate;
-            std::unique_ptr<Cell> cell;
             std::unique_ptr<Integrator> integrator;
             std::unique_ptr<Interaction> interaction;
             std::unique_ptr<Observer> observer;

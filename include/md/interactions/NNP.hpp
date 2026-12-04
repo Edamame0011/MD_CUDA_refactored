@@ -13,7 +13,7 @@ namespace md {
     namespace interactions {
         class NNP : public Interaction {
             public: 
-                NNP(State* state, Cell& cell, NeighbourList* nl, float cutoff, int num_max_edges, const std::string model_path);
+                NNP(State* state, NeighbourList* nl, float cutoff, int num_max_edges, const std::string model_path);
                 ~NNP();
 
                 void calc_force(State* state, SimState& simstate) override;
@@ -28,7 +28,6 @@ namespace md {
                 torch::inductor::AOTIModelPackageLoader loader;
 
                 NeighbourList* nl = nullptr;
-                Cell& cell;
 
                 float cutoff;
 

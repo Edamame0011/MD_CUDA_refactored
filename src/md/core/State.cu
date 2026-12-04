@@ -105,6 +105,37 @@ namespace {
         }
     }
 
+    __global__ void apply_pbc_kernel(
+        DeviceVec3 pos, 
+        DeviceInt3 image, 
+        const float* __restrict__ lattice, 
+        const float* __restrict__ lattice_inv, 
+        const int N
+    ) {
+        size_t idx = threadIdx.x + blockIdx.x * blockDim.x;
+        if (idx >= N) return;
+
+        auto px = pos.x[idx];
+        auto py = pos.y[idx];
+        auto pz = pos.z[idx];
+
+        float shift_x = roundf(px * lattice_inv[0]);
+        float shift_y = roundf(py * lattice_inv[1]);
+        float shift_z = roundf(pz * lattice_inv[2]);
+
+        px -= lattice[0] * shift_x;
+        py -= lattice[1] * shift_y;
+        pz -= lattice[2] * shift_z;
+
+        image.x[idx] += (int)shift_x;
+        image.y[idx] += (int)shift_y;
+        image.z[idx] += (int)shift_z;
+
+        pos.x[idx] = px;
+        pos.y[idx] = py;
+        pos.z[idx] = pz;
+    }
+
     void malloc_particle(md::ParticleStorage& p, int n_atoms) {
         p.pos.malloc(n_atoms);
         p.vel.malloc(n_atoms);
@@ -133,6 +164,13 @@ namespace {
 }
 
 namespace md {
+    State::State(int n_atoms, int n_species) : n_atoms_(n_atoms), n_species_(n_species) {
+        malloc_particle(particle_, n_atoms);
+
+        CUDA_CHECK(cudaMalloc(&cell_.lattice, 3 * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&cell_.lattice_inv, 3 * sizeof(float)));
+    }
+
     void State::init(
         const float *h_pos_x, const float *h_pos_y, const float *h_pos_z, 
         const float *h_vel_x, const float *h_vel_y, const float *h_vel_z, 
@@ -190,6 +228,24 @@ namespace md {
         );
     }
 
+    void State::init_cell(const float lattice_x, const float lattice_y, const float lattice_z) {
+        CUDA_CHECK(cudaMemcpy(cell_.lattice, &lattice_x, sizeof(float), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(cell_.lattice + 1, &lattice_y, sizeof(float), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(cell_.lattice + 2, &lattice_z, sizeof(float), cudaMemcpyHostToDevice));
+    }
+
+    void State::apply_pbc(cudaStream_t stream) {
+        int num_blocks = (NUM_THREADS + n_atoms_ - 1) / NUM_THREADS;
+
+        apply_pbc_kernel<<<num_blocks, NUM_THREADS, 0, stream>>>(
+            particle_.pos, 
+            particle_.image, 
+            cell_.lattice, 
+            cell_.lattice_inv, 
+            n_atoms_
+        );
+    }
+
     void State::copy_vel(const float *h_vel_x, const float *h_vel_y, const float *h_vel_z) {
         particle_.vel.copy(h_vel_x, h_vel_y, h_vel_z, n_atoms_);
     }
@@ -204,9 +260,7 @@ namespace md {
 
     template <StateMode mode>
     StateImpl<mode>::StateImpl(int n_atoms, int n_species)
-     : State(n_atoms, n_species) {
-        malloc_particle(particle_, n_atoms);
-    }
+     : State(n_atoms, n_species) {}
 
     template <StateMode mode>
     StateImpl<mode>::~StateImpl() {

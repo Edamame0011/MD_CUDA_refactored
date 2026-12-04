@@ -38,11 +38,11 @@ namespace md::integrators {
     }
 
     template <StateMode mode>
-    __global__ void velocity_verlet_steptwo_kernel(
+    __global__ void velocity_verlet_update_velocity(
         const float dt_half_conv, 
         const int n_atoms, 
-        DevicePointer3<float> vel, 
-        const DevicePointer3<float> force, 
+        md::DevicePointer3<float> vel, 
+        const md::DevicePointer3<float> force, 
         const float* __restrict__ mass_inv
     ) {
         int idx = threadIdx.x + blockIdx.x * blockDim.x;
@@ -60,8 +60,23 @@ namespace md::integrators {
         vel.z[idx] += force.z[idx] * coeff;
     }
 
+    __global__ void velocity_verlet_update_position(
+        const float dt, 
+        const int n_atoms, 
+        md::DevicePointer3<float> pos, 
+        const md::DevicePointer3<float> vel
+    ) {
+        int idx = threadIdx.x + blockIdx.x * blockDim.x;
+        if (idx >= n_atoms) return;
+
+        // 位置の更新
+        pos.x[idx] += vel.x[idx] * dt;
+        pos.y[idx] += vel.y[idx] * dt;
+        pos.z[idx] += vel.z[idx] * dt;
+    }
+
     INSTANTIATE_KERNEL(velocity_verlet_stepone_kernel<md::StateMode::LJ>)
     INSTANTIATE_KERNEL(velocity_verlet_stepone_kernel<md::StateMode::NORMAL>)
-    INSTANTIATE_KERNEL(velocity_verlet_steptwo_kernel<md::StateMode::LJ>)
-    INSTANTIATE_KERNEL(velocity_verlet_steptwo_kernel<md::StateMode::NORMAL>)
+    INSTANTIATE_KERNEL(velocity_verlet_update_velocity<md::StateMode::LJ>)
+    INSTANTIATE_KERNEL(velocity_verlet_update_velocity<md::StateMode::NORMAL>)
 }

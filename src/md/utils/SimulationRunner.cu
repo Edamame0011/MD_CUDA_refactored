@@ -5,9 +5,8 @@
 #include <md/integrators/Integrator.hpp>
 #include <md/interactions/Interaction.hpp>
 #include <md/observers/Observer.hpp>
-#include <md/core/Cell.cuh>
 #include <md/temperature_schedulers/TemperatureScheduler.hpp>
-#include <md/thermostats/Thermostat.cuh>
+#include <md/thermostats/Thermostat.hpp>
 #include <md/neighbour/NeighbourList.hpp>
 #include <md/convergence_checkers/ConvChecker.hpp>
 #include <md/energy_minimizers/EnergyMinimizer.hpp>
@@ -154,7 +153,7 @@ void SimulationRunner::run() {
             this->build_ensemble(s_setting.at("ensemble"));
             // シミュレーターの作成
             Simulator simulator(
-                state.get(), *simstate, interaction.get(), integrator.get(), observer.get(), *cell
+                state.get(), *simstate, interaction.get(), integrator.get(), observer.get()
             );
 
             const float simulation_time = s_setting.at("simulation_time").get<float>();
@@ -189,7 +188,7 @@ void SimulationRunner::run() {
             fs::path output_path = step_dir / s.value("path", "last_structure.xyz");
             bool is_unwrap = s.value("is_unwrap", false);
 
-            md::observers::TrajectoryExporter exporter(state.get(), *cell, interaction.get(), output_path.string(), species_to_symbol);
+            md::observers::TrajectoryExporter exporter(state.get(), interaction.get(), output_path.string(), species_to_symbol);
             exporter.export_frame(state.get(), *simstate, is_unwrap);
         }
     }
@@ -220,12 +219,12 @@ void SimulationRunner::build_state(const json& a_setting) {
         if (ratio_vec.size() < 2) throw std::runtime_error("ratioには少なくとも2つの要素が必要です。");
         
         float a_ratio = ratio_vec[0] / (ratio_vec[0] + ratio_vec[1]);
-        this->state = md::utils::generate_binary_lj(n_atoms, density, this->cell, a_ratio, mt);
+        this->state = md::utils::generate_binary_lj(n_atoms, density, a_ratio, mt);
 
     } else if (mode == "from_file") {
         string format = a_setting.value("format", "xyz");
         if (format == "xyz") {
-            this->state = md::utils::read_state_from_xyz(n_species, this->cell, a_setting.at("path"));
+            this->state = md::utils::read_state_from_xyz(n_species, a_setting.at("path"));
         } else {
             throw std::runtime_error("未対応のファイルフォーマットです: " + format);
         }
@@ -272,7 +271,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
             interval, 
             is_unwrap, 
             state.get(), 
-            *cell, 
             interaction.get(), 
             output_path.string(), 
             species_to_symbol
@@ -291,7 +289,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
             counter, 
             is_unwrap, 
             state.get(), 
-            *cell, 
             interaction.get(), 
             output_path.string(), 
             temp_path.string(), 
@@ -443,7 +440,7 @@ void SimulationRunner::build_interaction(const json& i_setting) {
 
         if (use_graphs > 0) {
             // cell listの初期化
-            this->cl = std::make_unique<md::neighbour::CellListImpl<true>>(M, state.get(), *cell);
+            this->cl = std::make_unique<md::neighbour::CellListImpl<true>>(M, state.get());
 
             // neighbour listの初期化
             auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<true, true>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
@@ -453,21 +450,21 @@ void SimulationRunner::build_interaction(const json& i_setting) {
 
         } else {
             // グラフを使わない場合
-            this->cl = std::make_unique<md::neighbour::CellListImpl<false>>(M, state.get(), *cell);
+            this->cl = std::make_unique<md::neighbour::CellListImpl<false>>(M, state.get());
 
             auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<false, true>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl_cll->init_cell_list(this->cl.get());
             this->nl = std::move(nl_cll);
-            nl->generate(state.get(), *simstate, *cell);
+            nl->generate(state.get(), *simstate);
         }
     } else {
         // neighbour listの初期化
         if (use_graphs > 0) {
             this->nl = std::make_unique<md::neighbour::NeighbourListImpl<true, false>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
-            nl->generate(state.get(), *simstate, *cell);
+            nl->generate(state.get(), *simstate);
         } else {
             this->nl = std::make_unique<md::neighbour::NeighbourListImpl<false, false>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
-            nl->generate(state.get(), *simstate, *cell);
+            nl->generate(state.get(), *simstate);
         }
     }
 
@@ -482,7 +479,7 @@ void SimulationRunner::build_interaction(const json& i_setting) {
         std::vector<int> numbers = p_setting.at("numbers").get<std::vector<int>>();
         int num_species = numbers.size();
 
-        this->interaction = std::make_unique<md::interactions::LJPotential>(num_species, *cell, nl.get(), sigma, epsilon, cutoff);
+        this->interaction = std::make_unique<md::interactions::LJPotential>(num_species, nl.get(), sigma, epsilon, cutoff);
 
     } else if (p_type == "NNP") {
         float cutoff = p_setting.at("cutoff").get<float>();
@@ -491,7 +488,6 @@ void SimulationRunner::build_interaction(const json& i_setting) {
         
         this->interaction = std::make_unique<md::interactions::NNP>(
             state.get(), 
-            *cell, 
             nl.get(), 
             cutoff, 
             max_edges, 
@@ -516,7 +512,7 @@ void SimulationRunner::build_minimizer(const json& mi_setting) {
     string type = mi_setting.value("type", "fire");
 
     if (type == "fire") {
-        auto fire = std::make_unique<md::energy_minimizers::FireMinimizer>(state.get(), *simstate, cell.get(), interaction.get(), observer.get(), checker.get());
+        auto fire = std::make_unique<md::energy_minimizers::FireMinimizer>(state.get(), *simstate, interaction.get(), observer.get(), checker.get());
         if (!(mi_setting.at("params") == "default")) {
             auto p_setting = mi_setting.at("params");
             fire->set_hyper_parameters(

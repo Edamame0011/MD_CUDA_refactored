@@ -6,7 +6,6 @@
 #include <md/core/State.hpp>
 #include <md/core/constant.h>
 #include <md/neighbour/NeighbourList.hpp>
-#include <md/core/Cell.cuh>
 
 #include <thrust/copy.h>
 #include <thrust/execution_policy.h>
@@ -18,10 +17,11 @@ using Cell = md::Cell;
 namespace {
     __global__ void count_pairs_kernel(
         DeviceVec3 pos, 
+        float* lattice, 
+        float* lattice_inv, 
         int* __restrict__ counts, 
         const int* __restrict__ list, 
         const int* __restrict__ count, 
-        Cell cell, 
         const float cutoff, 
         const int num_atoms, 
         const int max_neighbours
@@ -47,7 +47,7 @@ namespace {
             float dy = pyi - pyj;
             float dz = pzi - pzj;
         
-            cell.apply_pbc_device(&dx, &dy, &dz);
+            md::apply_pbc_device(&dx, &dy, &dz, lattice, lattice_inv);
     
             const float dist_sq = dx * dx + dy * dy + dz * dz;
             
@@ -60,12 +60,13 @@ namespace {
 
     __global__ void build_graph_kernel(
         DeviceVec3 pos, 
+        float* lattice, 
+        float* lattice_inv, 
         int64_t* __restrict__ edge_index_ptr, 
         float* __restrict__ edge_weight_ptr, 
         const int* __restrict__ offsets,
         const int* __restrict__ list, 
         const int* __restrict__ count, 
-        Cell cell, 
         const float cutoff, 
         const int num_atoms, 
         const int max_neighbours, 
@@ -93,7 +94,7 @@ namespace {
             float dy = pyj - pyi;
             float dz = pzj - pzi;
         
-            cell.apply_pbc_device(&dx, &dy, &dz);
+            md::apply_pbc_device(&dx, &dy, &dz, lattice, lattice_inv);
     
             const float dist_sq = dx * dx + dy * dy + dz * dz;
             
@@ -156,10 +157,11 @@ namespace md::interactions {
 
         count_pairs_kernel<<<num_blocks, num_threads, 0, simstate.stream>>>(
             state->particle_.pos, 
+            state->cell_.lattice, 
+            state->cell_.lattice_inv, 
             counts, 
             nl->get_list(), 
             nl->get_count(), 
-            cell, 
             cutoff, 
             N, 
             nl->get_max_neighbours()
@@ -188,12 +190,13 @@ namespace md::interactions {
 
         build_graph_kernel<<<num_blocks, num_threads, 0, simstate.stream>>>(
             state->particle_.pos, 
+            state->cell_.lattice, 
+            state->cell_.lattice_inv, 
             edge_index_ptr, 
             edge_weight_ptr, 
             offsets, 
             nl->get_list(), 
             nl->get_count(), 
-            cell, 
             cutoff, 
             N, 
             nl->get_max_neighbours(), 

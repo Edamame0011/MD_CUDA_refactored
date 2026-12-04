@@ -3,7 +3,6 @@
 #include <md/core/State.hpp>
 #include <md/integrators/Integrator.hpp>
 #include <md/interactions/Interaction.hpp>
-#include <md/core/Cell.cuh>
 #include <md/observers/Observer.hpp>
 
 #include <chrono>
@@ -24,7 +23,7 @@ void Simulator::run(float tsim, int loop_per_graph, int log_step)  {
         cudaStreamBeginCapture(simstate.stream, cudaStreamCaptureModeGlobal);
         for (int i = 0; i < loop_per_graph; i ++) {
             integrator->integrateStepOne(state, simstate);
-            cell.apply_pbc(state, simstate);
+            state->apply_pbc(simstate.stream);
             interaction->calc_force(state, simstate);
             integrator->integrateStepTwo(state, simstate);
         }
@@ -95,7 +94,7 @@ void Simulator::run(float tsim, int loop_per_graph, int log_step)  {
         // メインループ
         while (simstate.current_steps < total_steps) {  
             integrator->integrateStepOne(state, simstate);
-            cell.apply_pbc(state, simstate);
+            state->apply_pbc(simstate.stream);
             interaction->calc_force(state, simstate);
             integrator->integrateStepTwo(state, simstate);
             simstate.current_steps ++;

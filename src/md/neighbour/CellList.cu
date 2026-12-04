@@ -1,23 +1,23 @@
 #include <md/neighbour/CellList.hpp>
 
 #include <md/core/State.hpp>
-#include <md/core/Cell.cuh>
 #include <cub/cub.cuh>
 #include <thrust/binary_search.h>
 #include <md/core/constant.h>
 
 namespace md {
-    CellList::CellList(std::array<int, 3> M, State* state, Cell& cell)
+    CellList::CellList(std::array<int, 3> M, State* state)
     : M_(M) {
         // バッファが確保されていなければ確保する。
         state->malloc_buffer();
         
         const auto N = state->n_atoms_;
-        const auto& lattice = cell.get_lattice();
+        std::vector<float> h_lattice(3);
+        cudaMemcpy(&h_lattice, state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost);
 
         num_cells_ = M[0] * M[1] * M[2];
         for (size_t i = 0; i < 3; i ++) {
-            cell_size_[i] = (float)(lattice[i] / M[i]);
+            cell_size_[i] = (float)(h_lattice[i] / M[i]);
         }
 
         cell_id_.resize(N);
@@ -46,10 +46,10 @@ namespace md {
 
     namespace neighbour {
         template <bool use_graph>
-        CellListImpl<use_graph>::CellListImpl(std::array<int, 3> M, State* state, Cell& cell) : CellList(M, state, cell) {}
+        CellListImpl<use_graph>::CellListImpl(std::array<int, 3> M, State* state) : CellList(M, state) {}
 
         template <bool use_graph>
-        void CellListImpl<use_graph>::generate(State* state, SimState& simstate, Cell& cell, bool* flag) {
+        void CellListImpl<use_graph>::generate(State* state, SimState& simstate, bool* flag) {
             auto n_atoms = state->n_atoms_;
             int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
 
@@ -59,13 +59,14 @@ namespace md {
             calc_cell_id_kernel<use_graph><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                 flag, 
                 state->particle_.pos, 
+                state->cell_.lattice, 
+                state->cell_.lattice_inv, 
                 cell_id_ptr, 
                 perm_ptr, 
                 n_atoms, 
                 M_[0], 
                 M_[1], 
                 M_[2], 
-                cell, 
                 1.0f / cell_size_[0], 
                 1.0f / cell_size_[1], 
                 1.0f / cell_size_[2]

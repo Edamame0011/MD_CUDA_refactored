@@ -2,7 +2,7 @@
 
 #include <md/core/constant.h>
 #include <md/core/State.hpp>
-#include <md/thermostats/Thermostat.cuh>
+#include <md/thermostats/Thermostat.hpp>
 
 #include <md/integrators/IntegrationKernels.cuh>
 
@@ -38,7 +38,7 @@ namespace md::integrators {
         // 更新
         int num_blocks = (n_atoms + NUM_THREADS - 1) / NUM_THREADS;
 
-        velocity_verlet_steptwo_kernel<mode><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
+        velocity_verlet_update_velocity<mode><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
             dt_half_conv, 
             n_atoms, 
             state->particle_.vel, 

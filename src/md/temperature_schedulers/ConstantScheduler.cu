@@ -1,5 +1,6 @@
 #include <md/temperature_schedulers/ConstantScheduler.hpp>
 #include <md/core/constant.h>
+#include <md/core/device_constant.cuh>
 #include <iostream>
 
 namespace md::temperature_schedulers {

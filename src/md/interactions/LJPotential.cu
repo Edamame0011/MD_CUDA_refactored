@@ -1,7 +1,6 @@
 #include <md/interactions/LJPotential.hpp>
 
 #include <md/core/State.hpp>
-#include <md/core/Cell.cuh>
 #include <md/core/constant.h>
 #include <md/neighbour/NeighbourList.hpp>
 
@@ -45,10 +44,11 @@ namespace {
         const DeviceVec3 pos, 
         DeviceVec3 force, 
         const int* __restrict__ species, 
+        const float* __restrict__ lattice, 
+        const float* __restrict__ lattice_inv, 
         const lj_params_view params, 
         const int* __restrict__ list, 
-        const int* __restrict__ count, 
-        const Cell cell
+        const int* __restrict__ count
     ) {
         int global_tid = blockIdx.x * blockDim.x + threadIdx.x;
         int warp_id = global_tid / 32;
@@ -83,7 +83,7 @@ namespace {
             float dy = pyi - pyj;
             float dz = pzi - pzj;
         
-            cell.apply_pbc_device(&dx, &dy, &dz);
+            md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
     
             const float dist_sq = dx * dx + dy * dy + dz * dz;
             const float rc_sq = params.cutoff_sq[pair_idx];   
@@ -129,30 +129,33 @@ namespace {
         const DeviceVec3 pos;
         const int* __restrict__ species; 
         const lj_params_view params;
+        const float* __restrict__ lattice;
+        const float* __restrict__ lattice_inv;
         int num_species;
         int max_neighbours;
         const int* __restrict__ list;
         const int* __restrict__ count;
-        Cell cell;
 
         CalcPotential(
             DeviceVec3 _pos, 
             const int* _species, 
             lj_params_view _params,  
-            int _num_species, 
-            int _max_neighbours,
+            const float* _lattice, 
+            const float* _lattice_inv, 
+            const int _num_species, 
+            const int _max_neighbours,
             const int* _list,
-            const int* _count,
-            Cell _cell
+            const int* _count
         ) : 
         pos(_pos), 
         species(_species), 
-        params(_params),
+        params(_params), 
+        lattice(_lattice), 
+        lattice_inv(_lattice_inv), 
         num_species(_num_species), 
         max_neighbours(_max_neighbours),
         list(_list),
-        count(_count),
-        cell(_cell) {}
+        count(_count) {}
 
         __device__ float operator() (int i) {
             float potential = 0.0f;
@@ -177,7 +180,7 @@ namespace {
                 auto dy = pyi - pyj;
                 auto dz = pzi - pzj;
 
-                cell.apply_pbc_device(&dx, &dy, &dz);
+                md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
 
                 const auto dist_sq = dx * dx + dy * dy + dz * dz;
                 const auto r_c = params.cutoff[si * num_species + sj];
@@ -200,12 +203,11 @@ namespace {
 namespace md::interactions {
     LJPotential::LJPotential(
         int _num_species, 
-        Cell& cell_, 
         NeighbourList *nl_, 
         std::vector<float> sigma_, 
         std::vector<float> epsilon_, 
         std::vector<float> cutoff_
-    ) : num_species(_num_species), cell(cell_), nl(nl_) {
+    ) : num_species(_num_species), nl(nl_) {
         size_t size = _num_species * _num_species;
 
         // sigma^6, cutoff^2を事前に計算
@@ -240,7 +242,7 @@ namespace md::interactions {
     }
 
     void LJPotential::calc_force(State* state, SimState& simstate) {
-        nl->check(state, simstate, cell);
+        nl->check(state, simstate);
         auto N = state->n_atoms_;
 
         int num_warps = NUM_THREADS / 32;
@@ -262,15 +264,16 @@ namespace md::interactions {
             state->particle_.pos, 
             state->particle_.force, 
             state->particle_.species, 
+            state->cell_.lattice, 
+            state->cell_.lattice_inv, 
             view, 
             nl->get_list(), 
-            nl->get_count(), 
-            cell
+            nl->get_count()
         );
     }
 
     float LJPotential::calc_potential(State* state, SimState& simstate){
-        nl->check(state, simstate, cell);
+        nl->check(state, simstate);
         auto N = state->n_atoms_;
 
         lj_params_view view = {
@@ -291,11 +294,12 @@ namespace md::interactions {
                 state->particle_.pos, 
                 state->particle_.species, 
                 view, 
+                state->cell_.lattice, 
+                state->cell_.lattice_inv, 
                 num_species, 
                 nl->get_max_neighbours(),
                 nl->get_list(),
-                nl->get_count(),
-                cell
+                nl->get_count()
             ), 
             0.0f, 
             thrust::plus<float>()

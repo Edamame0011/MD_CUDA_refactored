@@ -7,12 +7,11 @@
 namespace md {
     class State;
     class SimState;
-    class Cell;
 
     class CellList {
         public:
             virtual ~CellList();
-            virtual void generate(State* state, SimState& simstate, Cell& cell, bool* flag) = 0;
+            virtual void generate(State* state, SimState& simstate, bool* flag) = 0;
             virtual void sort(State* state, SimState& simstate, bool* flag) = 0;
 
             int* get_cell_id() { return thrust::raw_pointer_cast(sorted_cell_id_.data()); }
@@ -24,7 +23,7 @@ namespace md {
             CellList(const CellList&) = delete;
             CellList& operator=(const CellList&) = delete;
         protected:
-            CellList(std::array<int, 3> M, State* state, Cell& cell);
+            CellList(std::array<int, 3> M, State* state);
 
             std::array<int, 3> M_;               // セル分割数
             std::array<float, 3> cell_size_;     // セルサイズ
@@ -41,8 +40,8 @@ namespace md {
         template <bool use_graph>
         class CellListImpl : public CellList {
             public:
-                CellListImpl(std::array<int, 3> M, State* state, Cell& cell);
-                void generate(State* state, SimState& simstate, Cell& cell, bool* flag) override;
+                CellListImpl(std::array<int, 3> M, State* state);
+                void generate(State* state, SimState& simstate, bool* flag) override;
                 void sort(State* state, SimState& simstate, bool* flag) override;
         };
     }

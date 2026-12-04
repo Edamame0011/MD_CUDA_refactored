@@ -2,6 +2,7 @@
 
 #include <md/core/State.hpp>
 #include <md/core/constant.h>
+#include <md/core/device_constant.cuh>
 #include <iostream>
 
 namespace md::temperature_schedulers {

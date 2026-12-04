@@ -10,7 +10,6 @@
 #include <md/integrators/Integrator.hpp>
 #include <md/observers/Observer.hpp>
 #include <md/convergence_checkers/ConvChecker.hpp>
-#include <md/core/Cell.cuh>
 
 using DeviceVec3 = md::DevicePointer3<float>;
 
@@ -122,13 +121,11 @@ using namespace md::energy_minimizers;
 FireMinimizer::FireMinimizer(
     State* state, 
     SimState& simstate, 
-    Cell* cell, 
     Interaction* interaction, 
     Observer* observer, 
     ConvChecker* checker
 ) : state_(state), 
     simstate_(simstate), 
-    cell_(cell), 
     interaction_(interaction), 
     observer_(observer), 
     checker_(checker) {}
@@ -231,7 +228,7 @@ void FireMinimizer::run() {
                 alpha
             )
         );
-        cell_->apply_pbc(state_, simstate_);
+        state_->apply_pbc(simstate_.stream);
         interaction_->calc_force(state_, simstate_);
         thrust::for_each(
             thrust::cuda::par.on(simstate_.stream), 

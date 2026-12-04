@@ -67,14 +67,14 @@ namespace md {
         }
 
         template <bool use_graph, bool use_cell_list>
-        void NeighbourListImpl<use_graph, use_cell_list>::generate(State* state, SimState& simstate, Cell& cell) {
+        void NeighbourListImpl<use_graph, use_cell_list>::generate(State* state, SimState& simstate) {
             auto N = state->n_atoms_;
             int update_nl_conf_num_blocks = (N + NUM_THREADS - 1) / NUM_THREADS;
 
             // NLの作成
             if constexpr (use_cell_list) {
                 // clの作成
-                this->cell_list_->generate(state, simstate, cell, flag_);
+                this->cell_list_->generate(state, simstate, flag_);
                 this->cell_list_->sort(state, simstate, flag_);
 
                 constexpr int num_tiles = NUM_THREADS / TILE_SIZE;
@@ -83,6 +83,8 @@ namespace md {
                 generate_nl_cell_list_kernel<use_graph><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                     this->flag_, 
                     state->particle_.pos, 
+                    state->cell_.lattice, 
+                    state->cell_.lattice_inv, 
                     state->particle_.species, 
                     N, 
                     num_species_, 
@@ -94,8 +96,7 @@ namespace md {
                     thrust::raw_pointer_cast(count_.data()), 
                     this->cell_list_->get_cell_id(), 
                     this->cell_list_->get_cell_start_idx(), 
-                    thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                    cell
+                    thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                 );
 
                 update_nl_conf_kernel<use_graph><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
@@ -111,6 +112,8 @@ namespace md {
                 generate_nl_kernel<use_graph><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                     this->flag_, 
                     state->particle_.pos, 
+                    state->cell_.lattice, 
+                    state->cell_.lattice_inv, 
                     nl_conf_, 
                     state->particle_.species, 
                     N, 
@@ -118,8 +121,7 @@ namespace md {
                     this->max_neighbours_, 
                     thrust::raw_pointer_cast(list_.data()), 
                     thrust::raw_pointer_cast(count_.data()), 
-                    thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                    cell
+                    thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                 );
             }
 
@@ -134,7 +136,8 @@ namespace md {
             CalcDist op(
                 state->particle_.pos, 
                 this->nl_conf_, 
-                cell
+                state->cell_.lattice, 
+                state->cell_.lattice_inv
             );
             thrust::counting_iterator<int> count_itr(0);
             auto trans_itr = thrust::make_transform_iterator(count_itr, op);
@@ -153,7 +156,7 @@ namespace md {
         }
 
         template <bool use_graph, bool use_cell_list>
-        void NeighbourListImpl<use_graph, use_cell_list>::check(State* state, SimState& simstate, Cell& cell) {
+        void NeighbourListImpl<use_graph, use_cell_list>::check(State* state, SimState& simstate) {
             auto N = state->n_atoms_;
             int update_nl_conf_num_blocks = (N + NUM_THREADS - 1) / NUM_THREADS;
 
@@ -195,6 +198,8 @@ namespace md {
                     generate_nl_cell_list_kernel<true><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                         this->flag_, 
                         state->particle_.pos, 
+                        state->cell_.lattice, 
+                        state->cell_.lattice_inv, 
                         state->particle_.species, 
                         N, 
                         num_species_, 
@@ -206,8 +211,7 @@ namespace md {
                         thrust::raw_pointer_cast(count_.data()), 
                         this->cell_list_->get_cell_id(), 
                         this->cell_list_->get_cell_start_idx(), 
-                        thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                        cell
+                        thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                     );
                 
                     update_nl_conf_kernel<true><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
@@ -223,6 +227,8 @@ namespace md {
                     generate_nl_kernel<true><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                         this->flag_, 
                         state->particle_.pos, 
+                        state->cell_.lattice, 
+                        state->cell_.lattice_inv, 
                         nl_conf_, 
                         state->particle_.species, 
                         N, 
@@ -230,8 +236,7 @@ namespace md {
                         this->max_neighbours_, 
                         thrust::raw_pointer_cast(list_.data()), 
                         thrust::raw_pointer_cast(count_.data()), 
-                        thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                        cell
+                        thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                     );
                 }
 
@@ -253,6 +258,8 @@ namespace md {
                         generate_nl_cell_list_kernel<false><<<generate_nl_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                             this->flag_, 
                             state->particle_.pos, 
+                            state->cell_.lattice, 
+                            state->cell_.lattice_inv, 
                             state->particle_.species, 
                             N, 
                             num_species_, 
@@ -264,8 +271,7 @@ namespace md {
                             thrust::raw_pointer_cast(count_.data()), 
                             this->cell_list_->get_cell_id(), 
                             this->cell_list_->get_cell_start_idx(), 
-                            thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                            cell
+                            thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                         );
                     
                         update_nl_conf_kernel<false><<<update_nl_conf_num_blocks, NUM_THREADS, 0, simstate.stream>>>(
@@ -281,6 +287,8 @@ namespace md {
                         generate_nl_kernel<false><<<num_blocks, NUM_THREADS, 0, simstate.stream>>>(
                             this->flag_, 
                             state->particle_.pos, 
+                            state->cell_.lattice, 
+                            state->cell_.lattice_inv, 
                             nl_conf_, 
                             state->particle_.species, 
                             N, 
@@ -288,8 +296,7 @@ namespace md {
                             this->max_neighbours_, 
                             thrust::raw_pointer_cast(list_.data()), 
                             thrust::raw_pointer_cast(count_.data()), 
-                            thrust::raw_pointer_cast(cutoff_margin_sq_.data()), 
-                            cell
+                            thrust::raw_pointer_cast(cutoff_margin_sq_.data())
                         );
                     }
 

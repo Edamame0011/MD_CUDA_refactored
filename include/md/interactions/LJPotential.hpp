@@ -17,7 +17,6 @@ namespace md {
             public: 
                 LJPotential(
                     int _num_species, 
-                    Cell& cell, 
                     NeighbourList *NL, 
                     std::vector<float> sigma, 
                     std::vector<float> epsilon, 
@@ -31,7 +30,6 @@ namespace md {
                 int num_species;
                 lj_params params;
 
-                Cell& cell;
                 NeighbourList *nl;
         };
     }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <md/thermostats/Thermostat.cuh>
+#include <md/thermostats/Thermostat.hpp>
 
 namespace md {
     class State;

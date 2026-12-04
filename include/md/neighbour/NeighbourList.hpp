@@ -4,12 +4,14 @@
 #include <md/neighbour/NeighbourUtils.cuh>
 
 namespace md {
+    class State;
+    class SimState;
     class CellList;
 
     class NeighbourList {
         public:
-            virtual void generate(State* state, SimState& simstate, Cell& cell) = 0;
-            virtual void check(State* state, SimState& simstate, Cell& cell) = 0;
+            virtual void generate(State* state, SimState& simstate) = 0;
+            virtual void check(State* state, SimState& simstate) = 0;
 
             int* get_list() { return thrust::raw_pointer_cast(list_.data()); }
             int* get_count() { return thrust::raw_pointer_cast(count_.data()); }
@@ -48,8 +50,8 @@ namespace md {
                 NeighbourListImpl(int n_atoms, int n_species, int max_neighbours, std::vector<float> cutoff, float margin);
                 ~NeighbourListImpl();
 
-                void generate(State* state, SimState& simstate, Cell& cell) override;
-                void check(State* state, SimState& simstate, Cell& cell) override;
+                void generate(State* state, SimState& simstate) override;
+                void check(State* state, SimState& simstate) override;
 
                 void init_cell_list(CellList* cell_list) {
                     if constexpr (use_cell_list) this->cell_list_ = cell_list; 

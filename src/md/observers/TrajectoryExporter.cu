@@ -1,6 +1,5 @@
 #include <md/observers/TrajectoryExporter.hpp>
 
-#include <md/core/Cell.cuh>
 #include <md/core/State.hpp>
 #include <md/interactions/Interaction.hpp>
 
@@ -12,11 +11,10 @@
 namespace md::observers {
     TrajectoryExporter::TrajectoryExporter(
         State* state, 
-        Cell& cell, 
         Interaction* interaction, 
         const std::string& output_path,
         const std::vector<std::string>& species_to_symbol
-    ) : output_(output_path), cell_(cell), interaction_(interaction), species_to_symbol_(species_to_symbol) {
+    ) : output_(output_path), interaction_(interaction), species_to_symbol_(species_to_symbol) {
         if (!output_) {
             throw std::runtime_error("TrajectoryExporter: could not open output file: " + output_path);
         }
@@ -52,19 +50,20 @@ namespace md::observers {
             current_index_by_id[id] = i;
         }
 
-        const auto lattice = cell_.get_lattice();
+        std::vector<float> h_lattice(3);
+        CUDA_CHECK(cudaMemcpy(h_lattice.data(), state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost));
         const float potential = interaction_->calc_potential(state, simstate);
         output_ << std::scientific << std::setprecision(7);
         output_ << N << '\n';
-        output_ << "Lattice=\"" << lattice[0] << " 0.0 0.0 0.0 "
-                << lattice[1] << " 0.0 0.0 0.0 " << lattice[2]
+        output_ << "Lattice=\"" << h_lattice[0] << " 0.0 0.0 0.0 "
+                << h_lattice[1] << " 0.0 0.0 0.0 " << h_lattice[2]
                 << "\" Properties=species:S:1:pos:R:3:forces:R:3 energy=" << potential << " pbc=\"T T T\"\n";
 
         for (std::size_t id = 0; id < N; ++id) {
             const auto current = (std::size_t)current_index_by_id[id];
-            const float x = positions_[current] + (unwrap ? images_[current] * lattice[0] : 0.0f);
-            const float y = positions_[N + current] + (unwrap ? images_[N + current] * lattice[1] : 0.0f);
-            const float z = positions_[2 * N + current] + (unwrap ? images_[2 * N + current] * lattice[2] : 0.0f);
+            const float x = positions_[current] + (unwrap ? images_[current] * h_lattice[0] : 0.0f);
+            const float y = positions_[N + current] + (unwrap ? images_[N + current] * h_lattice[1] : 0.0f);
+            const float z = positions_[2 * N + current] + (unwrap ? images_[2 * N + current] * h_lattice[2] : 0.0f);
             output_ << species_to_symbol_[species_[current]] << ' '
                     << x << ' ' << y << ' ' << z << ' '
                     << forces_[current] << ' ' << forces_[N + current] << ' ' << forces_[2 * N + current] << '\n';

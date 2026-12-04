@@ -1,7 +1,7 @@
 #pragma once
 
-#include <md/core/Cell.cuh>
 #include <md/core/constant.h>
+#include <md/core/State.hpp>
 
 namespace md {
     namespace neighbour {
@@ -16,13 +16,15 @@ namespace md {
         struct CalcDist {
             DevicePointer3<float> pos;
             DevicePointer3<float> nl_conf;
-            Cell cell;
+            const float* __restrict__ lattice;
+            const float* __restrict__ lattice_inv;
 
             CalcDist(
                 DevicePointer3<float> _pos, 
                 DevicePointer3<float> _nl_conf, 
-                Cell _cell
-            ) : pos(_pos), nl_conf(_nl_conf), cell(_cell) {}
+                const float* _lattice, 
+                const float* _lattice_inv
+            ) : pos(_pos), nl_conf(_nl_conf), lattice(_lattice), lattice_inv(_lattice_inv) {}
 
             __host__ __device__ Top2 operator () (const int idx) const {
                 auto dx = pos.x[idx] - nl_conf.x[idx];
@@ -30,7 +32,7 @@ namespace md {
                 auto dz = pos.z[idx] - nl_conf.z[idx];
 
                 // PBC補正
-                cell.apply_pbc_device(&dx, &dy, &dz);
+                md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
 
                 float dist_sq = dx * dx + dy * dy + dz * dz;
 
@@ -51,6 +53,8 @@ namespace md {
         __global__ void generate_nl_kernel(
             bool* flag, 
             const DevicePointer3<float> pos, 
+            float* __restrict__ lattice, 
+            float* __restrict__ lattice_inv, 
             const DevicePointer3<float> nl_conf, 
             const int* __restrict__ species, 
             const int num_atoms, 
@@ -58,14 +62,15 @@ namespace md {
             const int max_neighbours, 
             int* __restrict__ list, 
             int* __restrict__ count, 
-            const float* __restrict__  cutoff_margin_sq, 
-            Cell cell
+            const float* __restrict__  cutoff_margin_sq
         );
 
         template <bool use_graph>
         __global__ void generate_nl_cell_list_kernel(
             const bool* __restrict__ flag, 
             const DevicePointer3<float> pos, 
+            float* __restrict__ lattice, 
+            float* __restrict__ lattice_inv, 
             const int* __restrict__ species, 
             const int num_atoms, 
             const int num_species, 
@@ -77,8 +82,7 @@ namespace md {
             int* __restrict__ count, 
             const int* __restrict__ cell_id, 
             const int* __restrict__ cell_start_idx, 
-            const float* __restrict__ cutoff_margin_sq, 
-            Cell cell
+            const float* __restrict__ cutoff_margin_sq
         );
 
         template <bool use_graph>
@@ -99,13 +103,14 @@ namespace md {
         __global__ void calc_cell_id_kernel(
             const bool* flag, 
             const DevicePointer3<float> pos, 
+            float* __restrict__ lattice, 
+            float* __restrict__ lattice_inv, 
             int* __restrict__ cell_id, 
             int* __restrict__ perm, 
             const int num_atoms, 
             const int Mx, 
             const int My, 
             const int Mz, 
-            Cell cell, 
             const float cell_size_inv_x, 
             const float cell_size_inv_y, 
             const float cell_size_inv_z

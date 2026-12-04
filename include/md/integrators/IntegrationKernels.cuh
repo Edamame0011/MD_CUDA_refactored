@@ -19,12 +19,19 @@ namespace md {
         );
 
         template <StateMode mode>
-        __global__ void velocity_verlet_steptwo_kernel(
+        __global__ void velocity_verlet_update_velocity(
             const float dt_half_conv, 
             const int n_atoms, 
             md::DevicePointer3<float> vel, 
             const md::DevicePointer3<float> force, 
             const float* __restrict__ mass_inv
+        );
+
+        __global__ void velocity_verlet_update_position(
+            const float dt, 
+            const int n_atoms, 
+            md::DevicePointer3<float> pos, 
+            const md::DevicePointer3<float> vel
         );
     }
 }

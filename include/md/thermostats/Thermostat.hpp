@@ -4,8 +4,6 @@ namespace md {
     class State;
     class SimState;
 
-    extern __constant__ float c_target_temperature;
-
     class Thermostat {
         public: 
             virtual ~Thermostat() = default;

@@ -1,7 +1,6 @@
 #include <md/utils/initialize.hpp>
 #include <md/core/State.hpp>
 #include <md/core/constant.h>
-#include <md/core/Cell.cuh>
 #include <md/interactions/LJPotential.hpp>
 
 #include <vector>
@@ -98,16 +97,13 @@ namespace {
 }
 
 namespace md::utils {
-    std::unique_ptr<State> generate_binary_lj(const int n_atoms, const float density, std::unique_ptr<Cell>& cell, const float a_ratio, std::mt19937 &mt) {
+    std::unique_ptr<State> generate_binary_lj(const int n_atoms, const float density, const float a_ratio, std::mt19937 &mt) {
         float Lbox = std::pow(n_atoms / density, 1.0f / 3.0f);
-        std::array<float, 3> lattice = {Lbox, Lbox, Lbox};
         std::vector<float> positions_x(n_atoms, 0.0f), positions_y(n_atoms, 0.0f), positions_z(n_atoms, 0.0f);
         std::vector<float> velocities_x(n_atoms, 0.0f), velocities_y(n_atoms, 0.0f), velocities_z(n_atoms, 0.0f);
         std::vector<float> forces_x(n_atoms, 0.0f), forces_y(n_atoms, 0.0f), forces_z(n_atoms, 0.0f);
         std::vector<int> box_x(n_atoms, 0), box_y(n_atoms, 0), box_z(n_atoms, 0);
         std::vector<int> species(n_atoms, 0);
-
-        cell = std::make_unique<Cell>(n_atoms, lattice);
 
         // 位置の初期化
         const auto ln = static_cast<int>(std::ceil(std::pow(n_atoms, 1.0f / 3.0f)));
@@ -138,6 +134,8 @@ namespace md::utils {
             forces_x.data(), forces_y.data(), forces_z.data(), 
             species.data()
         );
+
+        state->init_cell(Lbox, Lbox, Lbox);
 
         return state;
     }
@@ -251,8 +249,6 @@ namespace md::utils {
             i ++;
         }
 
-        cell = std::make_unique<Cell>(N, lattice);
-
         // 原子番号の種類を取得
         std::vector<int> unique_atomic_numbers = h_atomic_numbers;
 
@@ -283,6 +279,8 @@ namespace md::utils {
             h_force_x.data(), h_force_y.data(), h_force_z.data(), 
             h_species.data(), h_masses.data(), h_atomic_numbers.data()
         );
+
+        state->init_cell(lattice[0], lattice[1], lattice[2]);
     
         std::cout << "構造ファイルを読み込みました：" << path << std::endl;
         std::cout << "原子数：" << N << std::endl;
