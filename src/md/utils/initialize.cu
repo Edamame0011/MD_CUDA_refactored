@@ -193,7 +193,7 @@ namespace md::utils {
         );        
     }
 
-    std::unique_ptr<md::State> read_state_from_xyz(int num_species, std::unique_ptr<Cell>& cell, const std::string& path) {
+    std::unique_ptr<md::State> read_state_from_xyz(int num_species, const std::string& path) {
         std::ifstream file(path);
         
         if(!file.is_open()) {

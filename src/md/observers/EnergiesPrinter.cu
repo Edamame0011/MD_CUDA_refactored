@@ -33,7 +33,7 @@ namespace {
 }
 
 namespace md::observers {
-    EnergiesPrinter::EnergiesPrinter(Interaction* _interaction, const std::string& output_path): interaction(_interaction) {
+    EnergiesPrinter::EnergiesPrinter(const std::string& output_path) {
         this->ofs.open(output_path);
         if (!ofs) {
             throw std::runtime_error("出力ファイルが開けませんでした。");
@@ -56,7 +56,7 @@ namespace md::observers {
             thrust::plus<float>()
         );
         kinetic_energy /= conversion_factor;
-        float potential_energy = interaction->calc_potential(state, simstate);
+        float potential_energy = state->potential_energy_;
 
         int dof = 3 * state->n_atoms_;
         float temperature = 2 * kinetic_energy / (dof * boltzmann_constant);

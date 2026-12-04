@@ -271,12 +271,13 @@ namespace md {
         }
 
         if (virial_allocated_) {
-            CUDA_CHECK(cudaFree(virial_.xx));
-            CUDA_CHECK(cudaFree(virial_.yy));
-            CUDA_CHECK(cudaFree(virial_.zz));
-            CUDA_CHECK(cudaFree(virial_.xy));
-            CUDA_CHECK(cudaFree(virial_.xz));
-            CUDA_CHECK(cudaFree(virial_.yz));
+            CUDA_CHECK(cudaFree(virial_tensor_.xx));
+            CUDA_CHECK(cudaFree(virial_tensor_.yy));
+            CUDA_CHECK(cudaFree(virial_tensor_.zz));
+            CUDA_CHECK(cudaFree(virial_tensor_.xy));
+            CUDA_CHECK(cudaFree(virial_tensor_.xz));
+            CUDA_CHECK(cudaFree(virial_tensor_.yz));
+            CUDA_CHECK(cudaFree(virial_));
         }
     }
 
@@ -291,12 +292,13 @@ namespace md {
     template <StateMode mode>
     void StateImpl<mode>::malloc_virial() {
         if (!virial_allocated_) {
-            CUDA_CHECK(cudaMalloc(&virial_.xx, n_atoms_ * sizeof(float)));
-            CUDA_CHECK(cudaMalloc(&virial_.yy, n_atoms_ * sizeof(float)));
-            CUDA_CHECK(cudaMalloc(&virial_.zz, n_atoms_ * sizeof(float)));
-            CUDA_CHECK(cudaMalloc(&virial_.xy, n_atoms_ * sizeof(float)));
-            CUDA_CHECK(cudaMalloc(&virial_.xz, n_atoms_ * sizeof(float)));
-            CUDA_CHECK(cudaMalloc(&virial_.yz, n_atoms_ * sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.xx, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.yy, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.zz, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.xy, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.xz, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_tensor_.yz, sizeof(float)));
+            CUDA_CHECK(cudaMalloc(&virial_, sizeof(float)));
         }
         virial_allocated_ = true;
     }

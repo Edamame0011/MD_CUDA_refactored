@@ -18,7 +18,7 @@ namespace md {
             ) : state(state_), simstate(simstate_), interaction(interaction_), integrator(integrator_), observer(observer_) { }
         
             // シミュレーションの実行
-            void run(float tsim, int loop_per_graph=100, int log_step=1000);
+            void run(float tsim, bool use_graph=false, int log_step=1000);
         
         private:
             State* state;

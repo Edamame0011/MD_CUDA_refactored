@@ -164,7 +164,8 @@ namespace md {
             CalcDist op(
                 state->particle_.pos, 
                 this->nl_conf_, 
-                cell
+                state->cell_.lattice, 
+                state->cell_.lattice_inv
             );
             thrust::counting_iterator<int> count_itr(0);
             auto trans_itr = thrust::make_transform_iterator(count_itr, op);
@@ -189,7 +190,7 @@ namespace md {
                 );
 
                 if constexpr (use_cell_list) {
-                    this->cell_list_->generate(state, simstate, cell, flag_);
+                    this->cell_list_->generate(state, simstate, flag_);
                     this->cell_list_->sort(state, simstate, flag_);
 
                     constexpr int num_tiles = NUM_THREADS / TILE_SIZE;
@@ -249,7 +250,7 @@ namespace md {
                 *this->flag_ = h_top2.max1 + h_top2.max2 + 2 * sqrtf(h_top2.max1 * h_top2.max2) > margin_ * margin_;
                 if (*this->flag_) {
                     if constexpr (use_cell_list) {
-                        this->cell_list_->generate(state, simstate, cell, flag_);
+                        this->cell_list_->generate(state, simstate, flag_);
                         this->cell_list_->sort(state, simstate, flag_);
 
                         constexpr int num_tiles = NUM_THREADS / TILE_SIZE;

@@ -188,7 +188,7 @@ void SimulationRunner::run() {
             fs::path output_path = step_dir / s.value("path", "last_structure.xyz");
             bool is_unwrap = s.value("is_unwrap", false);
 
-            md::observers::TrajectoryExporter exporter(state.get(), interaction.get(), output_path.string(), species_to_symbol);
+            md::observers::TrajectoryExporter exporter(state.get(),  output_path.string(), species_to_symbol);
             exporter.export_frame(state.get(), *simstate, is_unwrap);
         }
     }
@@ -245,7 +245,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
 
         this->observer = std::make_unique<md::observers::LinearEnergiesObserver>(
             interval, 
-            interaction.get(), 
             output_path.string()
         );
 
@@ -258,7 +257,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
         this->observer = std::make_unique<md::observers::LogEnergiesObserver>(
             log_interval, 
             counter, 
-            interaction.get(), 
             output_path.string()
         );
 
@@ -271,7 +269,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
             interval, 
             is_unwrap, 
             state.get(), 
-            interaction.get(), 
             output_path.string(), 
             species_to_symbol
         );
@@ -289,7 +286,6 @@ void SimulationRunner::build_observer(const json& o_setting) {
             counter, 
             is_unwrap, 
             state.get(), 
-            interaction.get(), 
             output_path.string(), 
             temp_path.string(), 
             species_to_symbol
@@ -428,7 +424,8 @@ void SimulationRunner::build_interaction(const json& i_setting) {
     int max_neighbours = n_setting.value("max_neighbours", 100);
 
     if (use_cell_list) {
-        auto lattice = cell->get_lattice();
+        std::vector<float> lattice(3);
+        cudaMemcpy(lattice.data(), state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost);
         float cutoff_max = *std::max_element(cutoff.begin(), cutoff.end());
         int Mx = std::max(3, (int)(lattice[0] / (cutoff_max + margin)));
         int My = std::max(3, (int)(lattice[1] / (cutoff_max + margin)));
@@ -446,7 +443,7 @@ void SimulationRunner::build_interaction(const json& i_setting) {
             auto nl_cll = std::make_unique<md::neighbour::NeighbourListImpl<true, true>>(state->n_atoms_, state->n_species_, max_neighbours, cutoff, margin);
             nl_cll->init_cell_list(this->cl.get());
             this->nl = std::move(nl_cll);
-            nl->generate(state.get(), *simstate, *cell);
+            nl->generate(state.get(), *simstate);
 
         } else {
             // グラフを使わない場合

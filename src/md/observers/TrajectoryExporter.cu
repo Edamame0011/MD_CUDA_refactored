@@ -11,10 +11,9 @@
 namespace md::observers {
     TrajectoryExporter::TrajectoryExporter(
         State* state, 
-        Interaction* interaction, 
         const std::string& output_path,
         const std::vector<std::string>& species_to_symbol
-    ) : output_(output_path), interaction_(interaction), species_to_symbol_(species_to_symbol) {
+    ) : output_(output_path), species_to_symbol_(species_to_symbol) {
         if (!output_) {
             throw std::runtime_error("TrajectoryExporter: could not open output file: " + output_path);
         }
@@ -52,7 +51,7 @@ namespace md::observers {
 
         std::vector<float> h_lattice(3);
         CUDA_CHECK(cudaMemcpy(h_lattice.data(), state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost));
-        const float potential = interaction_->calc_potential(state, simstate);
+        const float potential = state->potential_energy_;
         output_ << std::scientific << std::setprecision(7);
         output_ << N << '\n';
         output_ << "Lattice=\"" << h_lattice[0] << " 0.0 0.0 0.0 "

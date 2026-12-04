@@ -16,8 +16,8 @@ namespace md {
                 NNP(State* state, NeighbourList* nl, float cutoff, int num_max_edges, const std::string model_path);
                 ~NNP();
 
-                void calc_force(State* state, SimState& simstate) override;
-                float calc_potential(State* state, SimState& simstate) override;
+                void calc_force(State* state, SimState& simstate, StepFlags flags) override;
+                void calc_potential(State* state, SimState& simstate) override;
 
             private: 
                 void create_graph(State* state, SimState& simstate);

@@ -4,6 +4,7 @@
 #include <md/core/constant.h>
 #include <md/temperature_schedulers/TemperatureScheduler.hpp>
 #include <md/thermostats/Thermostat.hpp>
+#include <md/core/device_constant.cuh>
 
 #include <cmath>
 #include <stdexcept>
@@ -152,7 +153,7 @@ namespace md::integrators {
     }
 
     template <StateMode mode>
-    void LangevinIntegrator<mode>::integrateStepOne(State* state, SimState& simstate) {
+    void LangevinIntegrator<mode>::integrateStepOne(State* state, SimState& simstate, StepFlags flags) {
         // c3の計算
         scheduler_->get_temperature(state, simstate);
 

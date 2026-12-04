@@ -159,7 +159,10 @@ void FireMinimizer::set_hyper_parameters(
 void FireMinimizer::run() {
     auto N = state_->n_atoms_;
 
-    interaction_->calc_force(state_, simstate_);
+    StepFlags flag = {false, true, true};
+
+    interaction_->calc_force(state_, simstate_, flag);
+    
     cudaMemsetAsync(state_->particle_.vel.x, 0.0f, N * sizeof(float), simstate_.stream);
     cudaMemsetAsync(state_->particle_.vel.y, 0.0f, N * sizeof(float), simstate_.stream);
     cudaMemsetAsync(state_->particle_.vel.z, 0.0f, N * sizeof(float), simstate_.stream);
@@ -174,6 +177,9 @@ void FireMinimizer::run() {
 
     // メインループ
     for (int i = 0; i < n_max; i ++) {
+        // フラグの取得
+        flag = observer_->getStepFlags(simstate_);
+
         float p = thrust::transform_reduce(
             thrust::cuda::par.on(simstate_.stream), 
             thrust::make_counting_iterator<size_t>(0), 
@@ -229,7 +235,7 @@ void FireMinimizer::run() {
             )
         );
         state_->apply_pbc(simstate_.stream);
-        interaction_->calc_force(state_, simstate_);
+        interaction_->calc_force(state_, simstate_, flag);
         thrust::for_each(
             thrust::cuda::par.on(simstate_.stream), 
             thrust::make_counting_iterator<int>(0), 

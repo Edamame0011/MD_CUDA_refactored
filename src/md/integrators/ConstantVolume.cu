@@ -8,7 +8,7 @@
 
 namespace md::integrators { 
     template <StateMode mode>   
-    void ConstantVolume<mode>::integrateStepOne(State* state, SimState& simstate) {
+    void ConstantVolume<mode>::integrateStepOne(State* state, SimState& simstate, StepFlags flags) {
         // 熱浴の更新
         this->thermostat->stepOne(state, simstate);
 

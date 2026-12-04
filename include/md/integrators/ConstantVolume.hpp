@@ -13,7 +13,7 @@ namespace md {
             public: 
                 ConstantVolume(Thermostat* thermostat_) : thermostat(thermostat_) {}
 
-                void integrateStepOne(State* state, SimState& simstate) override;
+                void integrateStepOne(State* state, SimState& simstate, StepFlags flags) override;
                 void integrateStepTwo(State* state, SimState& simstate) override;
 
                 ConstantVolume(const ConstantVolume&) = delete;

@@ -15,10 +15,9 @@ namespace md{
     
         class LogTrajectoryObserver : public Observer {
             public:
-                LogTrajectoryObserver(float interval, int counter, bool is_unwrap, State* state, Cell& cell, Interaction* interaction, const std::string& output_path, const std::string& temp_path, const std::vector<std::string>& species_to_symbol);
+                LogTrajectoryObserver(float interval, int counter, bool is_unwrap, State* state, const std::string& output_path, const std::string& temp_path, const std::vector<std::string>& species_to_symbol);
 
                 void output(State* state, SimState& simstate) override;
-                void init(State* state, SimState& simstate) override;
             private:
                 float log_interval_;
                 int counter_;

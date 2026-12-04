@@ -241,7 +241,7 @@ namespace md::interactions {
         params.deriv_1st_LJpotential_cutoff = h_deriv_1st_LJpotential_cutoff;
     }
 
-    void LJPotential::calc_force(State* state, SimState& simstate) {
+    void LJPotential::calc_force(State* state, SimState& simstate, StepFlags flags) {
         nl->check(state, simstate);
         auto N = state->n_atoms_;
 
@@ -270,9 +270,13 @@ namespace md::interactions {
             nl->get_list(), 
             nl->get_count()
         );
+
+        if (flags.calc_energy) {
+            this->calc_potential(state, simstate);
+        }
     }
 
-    float LJPotential::calc_potential(State* state, SimState& simstate){
+    void LJPotential::calc_potential(State* state, SimState& simstate){
         nl->check(state, simstate);
         auto N = state->n_atoms_;
 
@@ -286,7 +290,7 @@ namespace md::interactions {
         };
 
         // ポテンシャルの計算
-        float potential_energy = thrust::transform_reduce(
+        state->potential_energy_ = thrust::transform_reduce(
             thrust::cuda::par.on(simstate.stream), 
             thrust::make_counting_iterator<int>(0), 
             thrust::make_counting_iterator<int>(N), 
@@ -304,7 +308,5 @@ namespace md::interactions {
             0.0f, 
             thrust::plus<float>()
         );
-
-        return potential_energy;
     }
 }

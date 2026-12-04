@@ -47,7 +47,7 @@ namespace {
             float dy = pyi - pyj;
             float dz = pzi - pzj;
         
-            md::apply_pbc_device(&dx, &dy, &dz, lattice, lattice_inv);
+            md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
     
             const float dist_sq = dx * dx + dy * dy + dz * dz;
             
@@ -94,7 +94,7 @@ namespace {
             float dy = pyj - pyi;
             float dz = pzj - pzi;
         
-            md::apply_pbc_device(&dx, &dy, &dz, lattice, lattice_inv);
+            md::apply_pbc_device_kernel(&dx, &dy, &dz, lattice, lattice_inv);
     
             const float dist_sq = dx * dx + dy * dy + dz * dz;
             
@@ -125,12 +125,11 @@ namespace {
 namespace md::interactions {
     NNP::NNP(
         State* state, 
-        Cell& _cell, 
         NeighbourList* _nl, 
         float _cutoff, 
         int _num_max_edges, 
         const std::string model_path
-    ) : cell(_cell), cutoff(_cutoff), nl(_nl), num_max_edges(_num_max_edges), loader(model_path) {
+    ) :  cutoff(_cutoff), nl(_nl), num_max_edges(_num_max_edges), loader(model_path) {
         auto N = state->n_atoms_;
 
         // メモリの確保
@@ -214,10 +213,10 @@ namespace md::interactions {
         );
     }
 
-    void NNP::calc_force(State* state, SimState& simstate) {
+    void NNP::calc_force(State* state, SimState& simstate, StepFlags flags) {
         int N = state->n_atoms_;
 
-        nl->check(state, simstate, cell);
+        nl->check(state, simstate);
         create_graph(state, simstate);
 
         auto opt = torch::TensorOptions().device(torch::kCUDA);
@@ -238,10 +237,18 @@ namespace md::interactions {
         float* force_ptr = outputs[1].data_ptr<float>();
 
         cudaMemcpyAsync(state->particle_.force.x, force_ptr, 3 * N * sizeof(float), cudaMemcpyDeviceToDevice, simstate.stream);
+
+        if (flags.calc_energy) {
+            float* energy_ptr = outputs[0].data_ptr<float>();
+            float p;
+            cudaMemcpy(&p, energy_ptr, sizeof(float), cudaMemcpyDeviceToHost);
+
+            state->potential_energy_ = p;
+        }
     }
 
-    float NNP::calc_potential(State* state, SimState& simstate) {
-        nl->check(state, simstate, cell);
+    void NNP::calc_potential(State* state, SimState& simstate) {
+        nl->check(state, simstate);
         create_graph(state, simstate);
 
         int N = state->n_atoms_;
@@ -266,6 +273,6 @@ namespace md::interactions {
         float p;
         cudaMemcpy(&p, energy_ptr, sizeof(float), cudaMemcpyDeviceToHost);
 
-        return p;
+        state->potential_energy_ = p;
     }
 }

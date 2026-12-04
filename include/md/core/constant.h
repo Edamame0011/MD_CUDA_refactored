@@ -1,5 +1,7 @@
 #pragma once
 
+#include <iostream>
+
 namespace md {
     extern float boltzmann_constant;
     extern float conversion_factor;
@@ -17,6 +19,20 @@ namespace md {
         void malloc(int size);
         void copy(const T* h_x, const T* h_y, const T* h_z, int size);
         void free();
+    };
+
+    struct StepFlags {
+        bool rescale_cell = false;
+        bool calc_virial = false;
+        bool calc_energy = false;
+
+        friend constexpr StepFlags operator|(const StepFlags& lhs, const StepFlags& rhs) noexcept {
+            return {
+                lhs.rescale_cell || rhs.rescale_cell,
+                lhs.calc_virial  || rhs.calc_virial,
+                lhs.calc_energy  || rhs.calc_energy
+            };
+        }
     };
 }
 

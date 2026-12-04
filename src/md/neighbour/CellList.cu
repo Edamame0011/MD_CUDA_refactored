@@ -8,12 +8,9 @@
 namespace md {
     CellList::CellList(std::array<int, 3> M, State* state)
     : M_(M) {
-        // バッファが確保されていなければ確保する。
-        state->malloc_buffer();
-        
         const auto N = state->n_atoms_;
         std::vector<float> h_lattice(3);
-        cudaMemcpy(&h_lattice, state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost);
+        CUDA_CHECK(cudaMemcpy(h_lattice.data(), state->cell_.lattice, 3 * sizeof(float), cudaMemcpyDeviceToHost));
 
         num_cells_ = M[0] * M[1] * M[2];
         for (size_t i = 0; i < 3; i ++) {

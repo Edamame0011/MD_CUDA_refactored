@@ -37,9 +37,12 @@ namespace md {
         // 必須なメンバ
         ParticleStorage particle_;
         ParticleStorage buffer_;
-        VirialStorage virial_;
+        VirialStorage virial_tensor_;
+        float* virial_;
         Cell cell_;
         int n_atoms_, n_species_;
+        
+        float potential_energy_;
 
         virtual ~State() = default;
         

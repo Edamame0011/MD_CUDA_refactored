@@ -14,10 +14,9 @@ namespace md{
     
         class LinearTrajectoryObserver : public Observer {
             public:
-                LinearTrajectoryObserver(int interval, bool is_unwrap, State* state, Cell& cell, Interaction* interaction, const std::string& output_path, const std::vector<std::string>& species_to_symbol);
+                LinearTrajectoryObserver(int interval, bool is_unwrap, State* state, const std::string& output_path, const std::vector<std::string>& species_to_symbol);
 
                 void output(State* state, SimState& simstate) override;
-                void init(State* state, SimState& simstate) override;
             private:
                 int output_interval_;
                 bool is_unwarp_;

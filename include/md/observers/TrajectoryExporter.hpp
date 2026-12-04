@@ -14,7 +14,7 @@ namespace md {
 namespace md::observers {
     class TrajectoryExporter {
         public:
-            TrajectoryExporter(State* state, Interaction* interaction, const std::string& output_path, const std::vector<std::string>& species_to_symbol);
+            TrajectoryExporter(State* state, const std::string& output_path, const std::vector<std::string>& species_to_symbol);
             
             void export_frame(State* state, SimState& simstate, bool unwrap);
 
@@ -26,6 +26,5 @@ namespace md::observers {
             std::vector<int> images_;
             std::vector<int> species_;
             std::vector<int> particle_ids_;
-            Interaction* interaction_;
     };
 }

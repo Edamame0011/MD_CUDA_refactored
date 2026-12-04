@@ -18,7 +18,7 @@ namespace md {
                 void init(const State* state, SimState& simstate);
                 void init(const State* state, SimState& simstate, unsigned long long seed);
 
-                void integrateStepOne(State* state, SimState& simstate) override;
+                void integrateStepOne(State* state, SimState& simstate, StepFlags flags) override;
                 void integrateStepTwo(State* state, SimState& simstate) override;
 
                 LangevinIntegrator(const LangevinIntegrator&) = delete;

@@ -11,12 +11,14 @@ namespace md{
     
         class LinearEnergiesObserver : public Observer {
             public:
-                LinearEnergiesObserver(int interval, Interaction* _interaction, const std::string& output_path);
+                LinearEnergiesObserver(int interval, const std::string& output_path);
                 ~LinearEnergiesObserver();
                 void output(State* state, SimState& simstate) override;
-                void init(State* state, SimState& simstate) override;
+
+                StepFlags getStepFlags(SimState& simstate) override;
             private:
                 int output_interval;
+                bool output_flag;
                 std::unique_ptr<EnergiesPrinter> printer;
         };
     }
